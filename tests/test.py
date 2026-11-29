@@ -242,15 +242,36 @@ check("combined groups: wrap does nothing", anchor(5) == ("TOPLEFT", "CompactRai
 run('CompactRaidFrameContainer.groupMode = "discrete"; EditModePlus.Notify()')
 check("separate groups again: wraps", anchor(5) == ("TOPLEFT", "CompactRaidGroup1", "BOTTOMLEFT", 0, 0))
 
+check("secure driver set up", ev("EditModePlus.RaidGroups.driver ~= nil"))
 n_blocked = len(list(ev("__stub.blocked").values()))
 run('__stub.combat = true; FlowContainer_DoLayout(CompactRaidFrameContainer); EditModePlus.Notify()')
 check("raid change in combat: nothing blocked", len(list(ev("__stub.blocked").values())) == n_blocked)
-check("raid change in combat: waits", ev("EditModePlus.RaidGroups.IsPending()") and anchor(5)[1] == "CompactRaidFrameContainer")
+check("raid change in combat: Blizzard's layout at first", anchor(5) == ("TOPLEFT", "CompactRaidFrameContainer", "TOPLEFT", 288, 0))
+run('__stub.TickStateDrivers()')
+check("secure driver re-wraps in combat: group 5", anchor(5) == ("TOPLEFT", "CompactRaidFrameContainer", "TOPLEFT", 0, -120))
+check("secure driver re-wraps in combat: group 8", anchor(8) == ("TOPLEFT", "CompactRaidFrameContainer", "TOPLEFT", 216, -120))
+check("secure driver leaves groups 1-4", anchor(4) == ("TOPLEFT", "CompactRaidFrameContainer", "TOPLEFT", 216, 0))
+check("still nothing blocked", len(list(ev("__stub.blocked").values())) == n_blocked)
+check("panel doesn't claim it's waiting", not ev("EditModePlus.RaidGroups.IsPending()"))
+moves = ev("__stub.snippetMoves")
+run('__stub.TickStateDrivers()')
+check("later checks don't move anything", ev("__stub.snippetMoves") == moves)
+run('CompactRaidFrameContainer:SetRaidGroups(6); __stub.TickStateDrivers()')
+check("fewer groups in combat: group 6 under group 2", anchor(6) == ("TOPLEFT", "CompactRaidFrameContainer", "TOPLEFT", 72, -120))
+run('CompactRaidFrameContainer:SetRaidGroups(8); __stub.TickStateDrivers()')
 run('__stub.combat = false; __stub.Fire("PLAYER_REGEN_ENABLED")')
-check("wraps again after combat", anchor(5) == ("TOPLEFT", "CompactRaidGroup1", "BOTTOMLEFT", 0, 0))
+check("after combat: wrapped", anchor(5)[1] in ("CompactRaidGroup1", "CompactRaidFrameContainer") and ev("CompactRaidGroup5:GetBottom()") == ev("CompactRaidGroup1:GetBottom()") - 120)
 
+run('CompactRaidFrameContainer.flowOrientation = "horizontal"; FlowContainer_DoLayout(CompactRaidFrameContainer)')
+run('__stub.combat = true; FlowContainer_DoLayout(CompactRaidFrameContainer); __stub.TickStateDrivers(); __stub.combat = false')
+check("horizontal groups in combat: new column", anchor(5) == ("TOPLEFT", "CompactRaidFrameContainer", "TOPLEFT", 72, 0))
+run('CompactRaidFrameContainer.flowOrientation = "vertical"; FlowContainer_DoLayout(CompactRaidFrameContainer)')
+
+run('__stub.combat = true; FlowContainer_DoLayout(CompactRaidFrameContainer); __stub.TickStateDrivers(); __stub.combat = false')
 run('EditModePlus.Set("CompactRaidFrameContainer", "groupsPerLine", nil)')
-check("turning it off puts groups back", anchor(5) == ("TOPLEFT", "CompactRaidFrameContainer", "TOPLEFT", 288, 0))
+check("turning it off puts groups back, even ones the driver moved", anchor(5) == ("TOPLEFT", "CompactRaidFrameContainer", "TOPLEFT", 288, 0))
+run('__stub.TickStateDrivers()')
+check("driver stays off once it's turned off", anchor(5) == ("TOPLEFT", "CompactRaidFrameContainer", "TOPLEFT", 288, 0))
 
 run('EditModeManagerFrame:EnterEditMode()')
 run('EditModeManagerFrame:SelectSystemFrame(CompactRaidFrameContainer)')
@@ -381,7 +402,7 @@ lua3 = lua51.LuaRuntime(unpack_returned_tuples=True)
 lua3.execute((HERE / "wowstub.lua").read_text())
 lua3.execute('''
 __newglobals = {}
-local allowed = { EditModePlus=1, EditModePlusDB=1, SLASH_EDITMODEPLUS1=1, SLASH_EDITMODEPLUS2=1,
+local allowed = { EditModePlus=1, EditModePlusDB=1, EditModePlusRaidDriver=1, SLASH_EDITMODEPLUS1=1, SLASH_EDITMODEPLUS2=1,
   EditModePlus_OnAddonCompartmentClick=1, EditModePlusHider=1, EditModePlusPicker=1, EditModePlusFrame=1,
   EditModePlusPanel=1, EditModePlusToolbar=1 }
 setmetatable(_G, { __newindex = function(t, k, v) if not allowed[k] then __newglobals[#__newglobals + 1] = k end rawset(t, k, v) end })

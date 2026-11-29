@@ -201,7 +201,66 @@ end
 
 function CreateFrame(objType, name, parent, template)
   local f = new("frame", objType, name, parent)
+  if template == "SecureHandlerAttributeTemplate" then
+    f.__protected = true
+    function f:SetFrameRef(label, ref) self:SetAttribute("frameref-" .. label, ref) end
+  end
   return f
+end
+
+-- Secure handler snippets run as plain Lua against handle wrappers that only
+-- offer what Blizzard's restricted environment offers (and its rules: in
+-- combat, SetPoint can only be relative to "$parent" for these frames).
+local function Handle(frame)
+  if not frame then return nil end
+  local h = {}
+  function h:IsShown() return frame:IsShown() end
+  function h:IsVisible() return frame:IsVisible() end
+  function h:GetRect() local l, b = frame:__Origin(); return l, b, frame.__rect[3], frame.__rect[4] end
+  function h:GetAttribute(name) return frame.__attrs and frame.__attrs[name] end
+  function h:GetFrameRef(label)
+    local ref = frame.__attrs and frame.__attrs["frameref-" .. label]
+    return ref and Handle(ref)
+  end
+  function h:ClearAllPoints()
+    stub.snippetMoves = (stub.snippetMoves or 0) + 1
+    frame:ClearAllPoints()
+  end
+  function h:SetPoint(point, relframe, relpoint, x, y)
+    assert(relframe == "$parent", "only $parent is allowed as a relative frame here")
+    frame:SetPoint(point, frame.__parent, relpoint, x, y)
+  end
+  return h
+end
+
+function Object:SetAttribute(name, value)
+  if stub.combat and self.__protected and not stub.secure then
+    stub.blocked[#stub.blocked + 1] = "SetAttribute"
+    error("ADDON_ACTION_BLOCKED SetAttribute")
+  end
+  self.__attrs = self.__attrs or {}
+  self.__attrs[name] = value
+  local body = self.__attrs._onattributechanged
+  if body and not name:find("^_") then
+    local chunk = assert(loadstring("local self, name, value = ...\n" .. body, "snippet"))
+    setfenv(chunk, { newtable = function() return {} end })
+    local wasSecure = stub.secure
+    stub.secure = true
+    chunk(Handle(self), name, value)
+    stub.secure = wasSecure
+  end
+end
+function Object:GetAttribute(name) return self.__attrs and self.__attrs[name] end
+
+-- Blizzard's state driver: every check shows the frame and re-sets
+-- "statehidden", which fires OnAttributeChanged.
+stub.stateDrivers = {}
+function RegisterStateDriver(frame, state, values) table.insert(stub.stateDrivers, frame) end
+function stub.TickStateDrivers()
+  local wasSecure = stub.secure
+  stub.secure = true
+  for _, f in ipairs(stub.stateDrivers) do f:Show(); f:SetAttribute("statehidden", nil) end
+  stub.secure = wasSecure
 end
 
 UIParent = new("frame", "Frame", "UIParent", nil)

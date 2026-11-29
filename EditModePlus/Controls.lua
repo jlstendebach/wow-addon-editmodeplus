@@ -308,8 +308,7 @@ function Controls.Create(parent, onSelectPath)
                     notes[#notes + 1] = "|cffffd100The raid changed during combat. Groups wrap again when combat ends.|r"
                 elseif perLine then
                     local line = RaidGroups.WrapsIntoColumns() and "column" or "row"
-                    notes[#notes + 1] = ("Groups %d and up start a new %s. During combat, a raid change shows Blizzard's layout until combat ends.")
-                        :format(perLine + 1, line)
+                    notes[#notes + 1] = ("Groups %d and up start a new %s."):format(perLine + 1, line)
                 end
             end
         else
