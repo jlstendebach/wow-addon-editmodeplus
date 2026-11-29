@@ -148,6 +148,7 @@ local function Summary(path)
     if e.level then parts[#parts + 1] = "level " .. e.level end
     if e.layer then parts[#parts + 1] = e.layer end
     if e.sublevel then parts[#parts + 1] = "sub " .. e.sublevel end
+    if e.groupsPerLine then parts[#parts + 1] = ("wrap after %d"):format(e.groupsPerLine) end
     local status = EditModePlus.GetStatus(path)
     if status == "missing" then parts[#parts + 1] = "|cffff8040not loaded|r" end
     if status == "pending" then parts[#parts + 1] = "|cffffd000after combat|r" end

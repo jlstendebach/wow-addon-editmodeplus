@@ -41,7 +41,7 @@ end
 stub.new = new
 
 local function protectedCheck(self, what)
-  if stub.combat and self.__protected then
+  if stub.combat and not stub.secure and (self.__protected or self.__implicitProtected) then
     stub.blocked[#stub.blocked + 1] = what
     error("ADDON_ACTION_BLOCKED " .. what)
   end
@@ -63,7 +63,6 @@ function Object:GetParentKey()
   if p then for k, v in pairs(p) do if v == self and type(k) == "string" then return k end end end
 end
 function Object:IsForbidden() return false end
-function Object:IsProtected() return self.__protected, self.__protected end
 function Object:GetParent() return self.__parent end
 function Object:SetParent(p) protectedCheck(self, "SetParent"); self.__parent = p end
 function Object:Show() protectedCheck(self, "Show"); local was = self.__shown; self.__shown = true
@@ -83,16 +82,38 @@ function Object:SetAlpha(a) self.__alpha = a end
 function Object:GetRect() local r = self.__rect; return r[1], r[2], r[3], r[4] end
 function Object:GetWidth() return self.__rect[3] end
 function Object:GetHeight() return self.__rect[4] end
-function Object:GetBottom() return self.__rect[2] end
-function Object:GetTop() return self.__rect[2] + self.__rect[4] end
+-- Positions follow the first anchor when it's relative to another frame,
+-- so tests can measure layouts built from anchors.
+local function frac(point)
+  local fx = point:find("LEFT") and 0 or point:find("RIGHT") and 1 or 0.5
+  local fy = point:find("TOP") and 1 or point:find("BOTTOM") and 0 or 0.5
+  return fx, fy
+end
+function Object:__Origin()
+  local p = self.__points and self.__points[1]
+  if p and type(p[2]) == "table" and p[2] ~= UIParent then
+    local rl, rb = p[2]:__Origin()
+    local rfx, rfy = frac(p[3] or p[1])
+    local fx, fy = frac(p[1])
+    return rl + rfx * p[2].__rect[3] + (p[4] or 0) - fx * self.__rect[3],
+           rb + rfy * p[2].__rect[4] + (p[5] or 0) - fy * self.__rect[4]
+  end
+  return self.__rect[1], self.__rect[2]
+end
+function Object:GetBottom() return select(2, self:__Origin()) end
+function Object:GetTop() return select(2, self:__Origin()) + self.__rect[4] end
 function Object:SetWidth(w) self.__rect = { self.__rect[1], self.__rect[2], w, self.__rect[4] } end
 function Object:SetHeight(h) self.__rect = { self.__rect[1], self.__rect[2], self.__rect[3], h } end
 function Object:SetSize(w, h) self:SetWidth(w); self:SetHeight(h or w) end
+function Object:GetLeft() return (self:__Origin()) end
+function Object:GetRight() return (self:__Origin()) + self.__rect[3] end
 function Object:SetPoint(point, relativeTo, relativePoint, x, y)
+  protectedCheck(self, "SetPoint")
   self.__points = self.__points or {}
   table.insert(self.__points, { point, relativeTo, relativePoint, x, y })
 end
-function Object:ClearAllPoints() self.__points = {} end
+function Object:ClearAllPoints() protectedCheck(self, "ClearAllPoints"); self.__points = {} end
+function Object:IsProtected() return self.__protected or self.__implicitProtected, self.__protected end
 function Object:GetPoint(i) local p = (self.__points or {})[i or 1]; if p then return unpack(p) end end
 function Object:GetEffectiveScale() return 1 end
 function Object:IsMouseOver()
@@ -188,6 +209,7 @@ UIParent.__rect = { 0, 0, 1920, 1080 }
 WorldFrame = new("frame", "Frame", "WorldFrame", nil)
 
 function hooksecurefunc(t, name, fn)
+  if type(t) == "string" then t, name, fn = _G, t, name end
   local orig = t[name]
   rawset(t, name, function(...) local r = { orig(...) }; fn(...); return unpack(r) end)
 end
@@ -248,6 +270,48 @@ MultiBarBottomLeft.system = 0
 function MultiBarBottomLeft:GetSystemName() return "Action Bar 2" end
 Minimap = CreateFrame("Frame", "Minimap", UIParent)
 Minimap.__rect = { 1700, 860, 200, 200 }
+
+-- Raid frames: a flow container of group frames that hold secure unit buttons.
+-- FlowContainer_DoLayout mimics Blizzard's: every group gets its own line.
+function FlowContainer_DoLayout(container)
+  if container.flowPauseUpdates then return end
+  -- Blizzard's code is secure, so it may move protected frames in combat.
+  local wasSecure = stub.secure
+  stub.secure = true
+  local offset = 0
+  for i, obj in ipairs(container.flowFrames) do
+    if container.flowFrameTypes[i] == "object" then
+      obj:ClearAllPoints()
+      if container.flowOrientation == "horizontal" then
+        obj:SetPoint("TOPLEFT", container, "TOPLEFT", 0, -offset)
+        offset = offset + obj.__rect[4]
+      else
+        obj:SetPoint("TOPLEFT", container, "TOPLEFT", offset, 0)
+        offset = offset + obj.__rect[3]
+      end
+    end
+  end
+  stub.secure = wasSecure
+end
+CompactRaidFrameContainer = CreateFrame("Frame", "CompactRaidFrameContainer", UIParent)
+CompactRaidFrameContainer.__rect = { 10, 600, 576, 120 }
+CompactRaidFrameContainer.__implicitProtected = true
+CompactRaidFrameContainer.flowOrientation = "vertical"
+CompactRaidFrameContainer.groupMode = "discrete"
+function CompactRaidFrameContainer:GetGroupMode() return self.groupMode end
+function CompactRaidFrameContainer:SetRaidGroups(n)
+  self.flowFrames, self.flowFrameTypes = {}, {}
+  for i = 1, n do
+    local g = _G["CompactRaidGroup" .. i] or CreateFrame("Frame", "CompactRaidGroup" .. i, self)
+    g.isFlowGroup = true
+    g.__implicitProtected = true
+    g.__rect = { 10 + (i - 1) * 72, 600, 72, 120 }
+    table.insert(self.flowFrames, g)
+    table.insert(self.flowFrameTypes, "object")
+  end
+  FlowContainer_DoLayout(self)
+end
+CompactRaidFrameContainer:SetRaidGroups(8)
 
 -- EventRegistry
 EventRegistry = { callbacks = {} }

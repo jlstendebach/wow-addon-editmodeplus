@@ -46,7 +46,7 @@ EditModeManagerFrame:UpdateLayoutInfo()
 ''')
 
 # --- Profiles follow the active layout --------------------------------------
-check("files loaded in toc order", FILES == ["Core.lua", "Picker.lua", "Controls.lua", "UI.lua", "EditMode.lua"])
+check("files loaded in toc order", FILES == ["Core.lua", "Picker.lua", "RaidGroups.lua", "Controls.lua", "UI.lua", "EditMode.lua"])
 check("profile is the active account layout", ev("EditModePlus.GetProfileKey()") == "account:Josten")
 
 check("version read from the .toc", ev("EditModePlus.VERSION") == TOC_VERSION)
@@ -208,6 +208,89 @@ run('EditModeManagerFrame:DeleteLayout(4)')
 check("delete removes the profile", ev('EditModePlusDB.profiles["char:Josten-Realm:Raid2"]') is None)
 check("back on Josten after delete", ev("EditModePlus.GetProfileKey()") == "account:Josten")
 check("Josten's changes back", ev("MainActionBar.EndCaps.LeftEndCap:GetFrameStrata()") == "LOW")
+
+# --- Raid groups: wrap after N groups ------------------------------------------
+def anchor(n):
+    """(point, relative frame name, relative point, x, y) of CompactRaidGroup<n>."""
+    return tuple(ev(f'''(function()
+      local p, rel, rp, x, y = CompactRaidGroup{n}:GetPoint(1)
+      return {{p, rel and rel:GetName(), rp, x, y}}
+    end)()''').values())
+
+run('if EditModeManagerFrame:IsEditModeActive() then EditModeManagerFrame:ExitEditMode() end; EditModePlus.DiscardStaged()')
+run('EditModeManagerFrame:SelectLayout(3)')
+check("raid groups start in one line", anchor(5) == ("TOPLEFT", "CompactRaidFrameContainer", "TOPLEFT", 288, 0))
+run('EditModePlus.Set("CompactRaidFrameContainer", "groupsPerLine", 4)')
+check("group 5 moves under group 1", anchor(5) == ("TOPLEFT", "CompactRaidGroup1", "BOTTOMLEFT", 0, 0))
+check("group 8 moves under group 4", anchor(8) == ("TOPLEFT", "CompactRaidGroup4", "BOTTOMLEFT", 0, 0))
+check("groups 1-4 keep Blizzard's places", anchor(4) == ("TOPLEFT", "CompactRaidFrameContainer", "TOPLEFT", 216, 0))
+check("wrap saved to the layout", ev('EditModePlusDB.profiles["account:Josten"].entries.CompactRaidFrameContainer.groupsPerLine') == 4)
+run('FlowContainer_DoLayout(CompactRaidFrameContainer)')
+check("re-wraps after Blizzard lays out again", anchor(6) == ("TOPLEFT", "CompactRaidGroup2", "BOTTOMLEFT", 0, 0))
+run('CompactRaidFrameContainer:SetRaidGroups(6)')
+check("fewer groups: group 5 still under group 1", anchor(5) == ("TOPLEFT", "CompactRaidGroup1", "BOTTOMLEFT", 0, 0))
+run('CompactRaidFrameContainer:SetRaidGroups(8)')
+run('__stub.RunTimers()')
+check("container resized to the wrapped groups", ev("CompactRaidFrameContainer:GetWidth()") == 4 * 72)
+
+run('CompactRaidFrameContainer.flowOrientation = "horizontal"; FlowContainer_DoLayout(CompactRaidFrameContainer)')
+check("horizontal groups wrap into a new column", anchor(5) == ("TOPLEFT", "CompactRaidGroup1", "TOPRIGHT", 0, 0))
+run('CompactRaidFrameContainer.flowOrientation = "vertical"; FlowContainer_DoLayout(CompactRaidFrameContainer)')
+
+run('CompactRaidFrameContainer.groupMode = "flush"; EditModePlus.Notify()')
+check("combined groups: wrap does nothing", anchor(5) == ("TOPLEFT", "CompactRaidFrameContainer", "TOPLEFT", 288, 0))
+run('CompactRaidFrameContainer.groupMode = "discrete"; EditModePlus.Notify()')
+check("separate groups again: wraps", anchor(5) == ("TOPLEFT", "CompactRaidGroup1", "BOTTOMLEFT", 0, 0))
+
+n_blocked = len(list(ev("__stub.blocked").values()))
+run('__stub.combat = true; FlowContainer_DoLayout(CompactRaidFrameContainer); EditModePlus.Notify()')
+check("raid change in combat: nothing blocked", len(list(ev("__stub.blocked").values())) == n_blocked)
+check("raid change in combat: waits", ev("EditModePlus.RaidGroups.IsPending()") and anchor(5)[1] == "CompactRaidFrameContainer")
+run('__stub.combat = false; __stub.Fire("PLAYER_REGEN_ENABLED")')
+check("wraps again after combat", anchor(5) == ("TOPLEFT", "CompactRaidGroup1", "BOTTOMLEFT", 0, 0))
+
+run('EditModePlus.Set("CompactRaidFrameContainer", "groupsPerLine", nil)')
+check("turning it off puts groups back", anchor(5) == ("TOPLEFT", "CompactRaidFrameContainer", "TOPLEFT", 288, 0))
+
+run('EditModeManagerFrame:EnterEditMode()')
+run('EditModeManagerFrame:SelectSystemFrame(CompactRaidFrameContainer)')
+chosen = lua.execute('''
+local f = EnumerateFrames()
+while f do
+  if rawget(f, "__menu") then
+    local p, inPanel = f, false
+    for _ = 1, 10 do p = rawget(p, "__parent"); if not p then break end; if p == EditModePlusPanel then inPanel = true end end
+    if inPanel and pcall(f.__Choose, f, "After 4 groups") then return true end
+  end
+  f = EnumerateFrames(f)
+end
+return false
+''')
+check("Edit Mode panel offers Wrap groups for raid frames", chosen)
+check("wrap previews in Edit Mode", anchor(5) == ("TOPLEFT", "CompactRaidGroup1", "BOTTOMLEFT", 0, 0))
+check("not saved until Save", ev('EditModePlusDB.profiles["account:Josten"].entries.CompactRaidFrameContainer') is None)
+run('EditModeManagerFrame:SaveLayoutChanges()')
+check("Save keeps the wrap", ev('EditModePlusDB.profiles["account:Josten"].entries.CompactRaidFrameContainer.groupsPerLine') == 4)
+run('EditModeManagerFrame:SelectSystemFrame(MultiBarBottomLeft)')
+other = lua.execute('''
+local f = EnumerateFrames()
+while f do
+  if rawget(f, "__menu") then
+    local p, inPanel = f, false
+    for _ = 1, 10 do p = rawget(p, "__parent"); if not p then break end; if p == EditModePlusPanel then inPanel = true end end
+    if inPanel and pcall(f.__Choose, f, "After 4 groups") then
+      -- Only count it if its row is showing.
+      local row = rawget(f, "__parent")
+      if row:IsShown() then return true end
+    end
+  end
+  f = EnumerateFrames(f)
+end
+return false
+''')
+check("Wrap groups hidden for other frames", not other)
+run('EditModeManagerFrame:ExitEditMode()')
+run('EditModePlus.Clear("CompactRaidFrameContainer")')
 
 # --- Picker ------------------------------------------------------------------
 run('''

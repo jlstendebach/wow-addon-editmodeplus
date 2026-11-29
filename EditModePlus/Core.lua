@@ -25,7 +25,8 @@ EditModePlus.MIN_SUBLEVEL, EditModePlus.MAX_SUBLEVEL = -8, 7
 -- How visible a "Hidden" object is while Edit Mode is open, so it can still
 -- be found and selected.
 EditModePlus.GHOST_ALPHA = 0.3
-EditModePlus.FIELDS = { "visibility", "alpha", "strata", "level", "layer", "sublevel" }
+-- groupsPerLine is used by RaidGroups.lua for the raid frame container.
+EditModePlus.FIELDS = { "visibility", "alpha", "strata", "level", "layer", "sublevel", "groupsPerLine" }
 
 local db                 -- EditModePlusDB once loaded
 local loggedIn = false

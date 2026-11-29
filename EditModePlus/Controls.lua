@@ -219,6 +219,20 @@ function Controls.Create(parent, onSelectPath)
         Set("sublevel", v ~= Live().sublevel and v or nil)
     end)
 
+    -- Wrap groups (raid frames only)
+    local RaidGroups = EditModePlus.RaidGroups
+    local wrapRow = Row(c, "Wrap groups")
+    local wrapDropdown = Dropdown(wrapRow,
+        function()
+            local opts = { { value = DEFAULT, text = "Off" } }
+            for n = 1, RaidGroups.MAX_GROUPS - 1 do
+                opts[#opts + 1] = { value = n, text = n == 1 and "After 1 group" or ("After %d groups"):format(n) }
+            end
+            return opts
+        end,
+        function() return Entry()[RaidGroups.FIELD] or DEFAULT end,
+        function(v) Set(RaidGroups.FIELD, v ~= DEFAULT and v or nil) end)
+
     local hint = Label(c, "GameFontHighlightSmall")
     hint:SetWidth(Controls.WIDTH)
     hint:SetTextColor(0.65, 0.65, 0.65)
@@ -235,7 +249,7 @@ function Controls.Create(parent, onSelectPath)
         end
     end)
 
-    local allRows = { visRow, alphaRow, strataRow, levelRow, layerRow, sublevelRow }
+    local allRows = { visRow, alphaRow, strataRow, levelRow, wrapRow, layerRow, sublevelRow }
 
     -- Shows the rows that apply and stacks them; sets the block's height.
     local function Layout(rows, showParentButton)
@@ -271,6 +285,7 @@ function Controls.Create(parent, onSelectPath)
     function c:Refresh()
         local e, obj, live = Entry(), Obj(), Live()
         local kind = live.kind or ((e.layer or e.sublevel) and "region" or "frame")
+        local isRaid = kind == "frame" and RaidGroups.IsContainer(path)
 
         visDropdown:Refresh()
         alphaSlider:SetValueQuiet(math.floor((e.alpha or 1) * 100 + 0.5))
@@ -284,6 +299,19 @@ function Controls.Create(parent, onSelectPath)
             end
             levelReset:SetEnabled(e.level ~= nil)
             notes[#notes + 1] = "Strata decides what draws on top. Frame level only orders frames within the same strata."
+            if isRaid then
+                wrapDropdown:Refresh()
+                local perLine = e[RaidGroups.FIELD]
+                if not RaidGroups.UsesSeparateGroups() then
+                    notes[#notes + 1] = "|cffffd100Wrap groups only applies when Groups is set to a Separate Groups option.|r"
+                elseif RaidGroups.IsPending() then
+                    notes[#notes + 1] = "|cffffd100The raid changed during combat. Groups wrap again when combat ends.|r"
+                elseif perLine then
+                    local line = RaidGroups.WrapsIntoColumns() and "column" or "row"
+                    notes[#notes + 1] = ("Groups %d and up start a new %s. During combat, a raid change shows Blizzard's layout until combat ends.")
+                        :format(perLine + 1, line)
+                end
+            end
         else
             layerDropdown:Refresh()
             sublevelSlider:SetValueQuiet(e.sublevel or live.sublevel or 0)
@@ -305,7 +333,9 @@ function Controls.Create(parent, onSelectPath)
         hint:SetText(table.concat(notes, "\n"))
 
         if kind == "frame" then
-            Layout({ visRow, alphaRow, strataRow, levelRow }, false)
+            local rows = { visRow, alphaRow, strataRow, levelRow }
+            if isRaid then rows[#rows + 1] = wrapRow end
+            Layout(rows, false)
         else
             Layout({ visRow, alphaRow, layerRow, sublevelRow }, obj ~= nil)
         end
