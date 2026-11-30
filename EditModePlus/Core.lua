@@ -41,13 +41,6 @@ local busy = {}          -- object -> true while EditModePlus itself is changing
 local listeners = {}
 local EMPTY = {}
 
--- Hidden objects are parented here. Blizzard can call Show() on them all it
--- likes; with a hidden parent they never become visible.
-local Hider = CreateFrame("Frame", "EditModePlusHider", UIParent)
-Hider:SetAllPoints(UIParent)
-Hider:Hide()
-EditModePlus.Hider = Hider
-
 -- The version comes from the .toc so it only lives in one place.
 do
     local getMetadata = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
@@ -89,6 +82,29 @@ EditModePlus.SafeCall = SafeCall
 -- Calls a setter while marking the object busy so our own hooks ignore it.
 local function Do(obj, method, ...)
     local fn = obj[method]
+    if type(fn) ~= "function" then return false end
+    busy[obj] = true
+    local ok, err = pcall(fn, obj, ...)
+    busy[obj] = nil
+    if not ok then EditModePlus.Debug(method .. " failed: " .. tostring(err)) end
+    return ok
+end
+
+-- The widget's own built-in method, skipping Lua replacements on the object.
+-- Edit Mode systems replace Hide/SetShown with Lua versions that also break
+-- snapped frames apart; running those from an addon would do that (and taint
+-- Edit Mode), so hiding and showing always goes through the built-in method.
+local function RawMethod(obj, method)
+    local mt = getmetatable(obj)
+    local index = mt and mt.__index
+    if type(index) == "table" and type(index[method]) == "function" then
+        return index[method]
+    end
+    return obj[method]
+end
+
+local function DoRaw(obj, method, ...)
+    local fn = RawMethod(obj, method)
     if type(fn) ~= "function" then return false end
     busy[obj] = true
     local ok, err = pcall(fn, obj, ...)
@@ -178,13 +194,8 @@ function EditModePlus.Resolve(path)
     return nil
 end
 
--- The real parent, even while EditModePlus has the object parked in the Hider.
 function EditModePlus.GetParentOf(obj)
-    local parent = SafeCall(obj, "GetParent")
-    if parent == Hider then
-        parent = state[obj] and state[obj].orig.parent
-    end
-    return parent
+    return SafeCall(obj, "GetParent")
 end
 
 local function FindKey(parent, child)
@@ -370,44 +381,53 @@ local function GetState(obj)
     return s
 end
 
--- Changing protected frames (action bars and friends) is blocked in combat.
+-- Showing, hiding or moving protected frames (action bars and friends) is
+-- blocked in combat. Textures aren't protected.
 local function IsLocked(obj)
     if not InCombatLockdown() then return false end
-    if EditModePlus.GetKind(obj) == "frame" then
-        return SafeCall(obj, "IsProtected") and true or false
-    end
-    local current = SafeCall(obj, "GetParent")
-    local original = state[obj] and state[obj].orig.parent
-    return (SafeCall(current, "IsProtected") or SafeCall(original, "IsProtected")) and true or false
+    if EditModePlus.GetKind(obj) ~= "frame" then return false end
+    return SafeCall(obj, "IsProtected") and true or false
 end
 
-local function ApplyVisibility(obj, s, e, kind)
-    -- While Edit Mode is open, "Hidden" objects stay findable as a ghost.
-    local hide = e.visibility == "hide" and not editMode
-    if hide then
-        if SafeCall(obj, "GetParent") ~= Hider then
-            s.orig.parent = obj:GetParent()
-            if kind == "frame" then
-                s.orig.parkedStrata = SafeCall(obj, "GetFrameStrata")
-                s.orig.parkedLevel = SafeCall(obj, "GetFrameLevel")
-            end
-            s.touched.parent = true
-            Do(obj, "SetParent", Hider)
+-- While Edit Mode is open, "Hidden" objects stay findable as a ghost.
+local function WantsHidden(e)
+    return e ~= nil and e.visibility == "hide" and not editMode
+end
+
+-- Hides an object Blizzard just showed (or tried to). Hidden objects keep
+-- their parent: Blizzard code often calls methods on self:GetParent().
+-- Protected frames can't be hidden in combat, so they go invisible instead
+-- until combat ends.
+local function EnforceHidden(obj)
+    if not SafeCall(obj, "IsShown") then return end
+    if IsLocked(obj) then
+        local s = GetState(obj)
+        if not s.touched.alpha then
+            s.orig.alpha = SafeCall(obj, "GetAlpha") or 1
+            s.touched.alpha = true
         end
-    elseif s.touched.parent then
-        if SafeCall(obj, "GetParent") == Hider then
-            Do(obj, "SetParent", s.orig.parent)
-            if kind == "frame" then
-                -- Reparenting can shift strata/level; put them back unless overridden.
-                if not e.strata and s.orig.parkedStrata then Do(obj, "SetFrameStrata", s.orig.parkedStrata) end
-                if not e.level and s.orig.parkedLevel then Do(obj, "SetFrameLevel", s.orig.parkedLevel) end
-            end
+        if SafeCall(obj, "GetAlpha") ~= 0 then Do(obj, "SetAlpha", 0) end
+        if pathOf[obj] then pending[pathOf[obj]] = true end
+    else
+        DoRaw(obj, "Hide")
+    end
+end
+
+local function ApplyVisibility(obj, s, e)
+    if WantsHidden(e) then
+        if not s.touched.hidden then
+            -- Remember whether Blizzard had it shown, for when it's unhidden.
+            s.orig.shown = SafeCall(obj, "IsShown") and true or false
+            s.touched.hidden = true
         end
-        s.touched.parent = nil
+        EnforceHidden(obj)
+    elseif s.touched.hidden then
+        s.touched.hidden = nil
+        if s.orig.shown and not SafeCall(obj, "IsShown") then DoRaw(obj, "Show") end
     end
 
     if e.visibility == "show" and not SafeCall(obj, "IsShown") then
-        Do(obj, "Show")
+        DoRaw(obj, "Show")
     end
 end
 
@@ -516,6 +536,8 @@ function EditModePlus.Apply(path)
 
     if IsLocked(obj) then
         pending[path] = true
+        -- Opacity isn't protected, so "Hidden" can still take effect now.
+        if WantsHidden(e) then EnforceHidden(obj) end
         return "pending"
     end
     pending[path] = nil
@@ -523,7 +545,7 @@ function EditModePlus.Apply(path)
     local kind = EditModePlus.GetKind(obj)
     local s = GetState(obj)
     e = e or EMPTY
-    ApplyVisibility(obj, s, e, kind)
+    ApplyVisibility(obj, s, e)
     ApplyAlpha(obj, s, e)
     if kind == "frame" then
         ApplyStrata(obj, s, e)
@@ -576,21 +598,42 @@ function Hook(obj)
         if type(obj[method]) == "function" then hooksecurefunc(obj, method, fn) end
     end
 
-    hook("SetParent", function(self, parent)
+    -- Blizzard showing or hiding it. While it's hidden by us, this is what
+    -- Blizzard wants, used when it's unhidden.
+    local function onShownChanged(self, shown)
         if busy[self] then return end
         local s = state[self]
-        -- Blizzard moved it somewhere new; that's the parent to restore later.
-        if s and s.touched.parent and parent ~= Hider then s.orig.parent = parent end
-        Reapply(self)
-    end)
-
-    local function onVisibility(self)
-        if busy[self] then return end
+        if s and s.touched.hidden then s.orig.shown = shown and true or false end
         local e = EditModePlus.GetEntries()[pathOf[self] or ""]
-        if e and e.visibility == "show" then Reapply(self) end
+        if not e then return end
+        if shown and WantsHidden(e) then
+            EnforceHidden(self)
+        elseif not shown and e.visibility == "show" then
+            Reapply(self)
+        end
     end
-    hook("Hide", onVisibility)
-    hook("SetShown", onVisibility)
+    local function onShow(self) onShownChanged(self, true) end
+    local function onHide(self) onShownChanged(self, false) end
+    local function onSetShown(self, shown) onShownChanged(self, shown) end
+    hook("Show", onShow)
+    hook("Hide", onHide)
+    hook("SetShown", onSetShown)
+    -- Edit Mode systems keep the built-in methods under these names.
+    hook("ShowBase", onShow)
+    hook("HideBase", onHide)
+    hook("SetShownBase", onSetShown)
+    -- Catches every other way a frame becomes visible.
+    if type(obj.HookScript) == "function" then
+        obj:HookScript("OnShow", function(self)
+            if busy[self] then return end
+            local e = EditModePlus.GetEntries()[pathOf[self] or ""]
+            if WantsHidden(e) then
+                local s = state[self]
+                if s and s.touched.hidden then s.orig.shown = true end
+                EnforceHidden(self)
+            end
+        end)
+    end
 
     hook("SetAlpha", function(self, alpha)
         if busy[self] then return end
@@ -657,7 +700,7 @@ function EditModePlus.Set(path, key, value)
     e[key] = value
     if IsEmptyEntry(e) then entries[path] = nil end
     if EditModePlus.Apply(path) == "pending" then
-        EditModePlus.Print("That frame is locked during combat. The change will apply when combat ends.")
+        EditModePlus.Print("That frame is locked during combat. The change will finish applying when combat ends.")
     end
     Notify()
 end

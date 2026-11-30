@@ -12,8 +12,12 @@ stub.blocked = {}
 local Object = {}
 local FrameMethods = {}
 local RegionMethods = {}
-local FrameMT = { __index = function(t, k) local v = FrameMethods[k]; if v ~= nil then return v end return Object[k] end }
-local RegionMT = { __index = function(t, k) local v = RegionMethods[k]; if v ~= nil then return v end return Object[k] end }
+-- Like the client, a widget's metatable __index is a table of its built-in
+-- methods, so getmetatable(obj).__index.Hide bypasses Lua replacements.
+local FrameIndex = setmetatable({}, { __index = function(t, k) local v = FrameMethods[k]; if v ~= nil then return v end return Object[k] end })
+local RegionIndex = setmetatable({}, { __index = function(t, k) local v = RegionMethods[k]; if v ~= nil then return v end return Object[k] end })
+local FrameMT = { __index = FrameIndex }
+local RegionMT = { __index = RegionIndex }
 
 local function new(kind, objType, name, parent)
   local o = setmetatable({}, kind == "frame" and FrameMT or RegionMT)
@@ -327,6 +331,15 @@ MultiBarBottomLeft.__protected = true
 MultiBarBottomLeft.__level = 50
 MultiBarBottomLeft.system = 0
 function MultiBarBottomLeft:GetSystemName() return "Action Bar 2" end
+-- Edit Mode systems replace Hide/SetShown with Lua versions
+-- (EditModeSystemMixin:SetupVisibilityFunctionOverrides).
+stub.snapBreaks = 0
+MultiBarBottomLeft.SetShownBase = MultiBarBottomLeft.SetShown
+MultiBarBottomLeft.HideBase = MultiBarBottomLeft.Hide
+function MultiBarBottomLeft:HideOverride() stub.snapBreaks = stub.snapBreaks + 1; return self:HideBase() end
+function MultiBarBottomLeft:SetShownOverride(shown) if shown then return self:Show() else return self:Hide() end end
+MultiBarBottomLeft.SetShown = MultiBarBottomLeft.SetShownOverride
+MultiBarBottomLeft.Hide = MultiBarBottomLeft.HideOverride
 Minimap = CreateFrame("Frame", "Minimap", UIParent)
 Minimap.__rect = { 1700, 860, 200, 200 }
 
@@ -371,6 +384,22 @@ function CompactRaidFrameContainer:SetRaidGroups(n)
   FlowContainer_DoLayout(self)
 end
 CompactRaidFrameContainer:SetRaidGroups(8)
+
+-- Status Bar 2, as in Blizzard_StatusTrackingBar: the container finds its
+-- manager through GetParent() and calls a method on it.
+StatusTrackingBarManager = CreateFrame("Frame", "StatusTrackingBarManager", UIParent)
+stub.layoutChecks = 0
+rawset(StatusTrackingBarManager, "CheckForLayoutChange", function() stub.layoutChecks = stub.layoutChecks + 1 end)
+SecondaryStatusTrackingBarContainer = CreateFrame("Frame", "SecondaryStatusTrackingBarContainer", StatusTrackingBarManager)
+SecondaryStatusTrackingBarContainer.shownBarIndex = 1   -- e.g. reputation
+SecondaryStatusTrackingBarContainer.__rect = { 700, 80, 500, 12 }
+function SecondaryStatusTrackingBarContainer:GetStatusTrackingManager() return self:GetParent() end
+function SecondaryStatusTrackingBarContainer:UpdateShownState()
+  self:SetShown(self.shownBarIndex ~= 0 or self.isInEditMode)
+  local manager = self:GetStatusTrackingManager()
+  -- A real method lookup: errors like the client does if the parent is wrong.
+  rawget(manager, "CheckForLayoutChange")(manager)
+end
 
 -- EventRegistry
 EventRegistry = { callbacks = {} }
@@ -429,8 +458,13 @@ function mgr:ShowRenameLayoutDialog(i, info) end
 function mgr:RenameLayout(i, name) self.layoutInfo.layouts[i].layoutName = name end
 function mgr:ShowDeleteLayoutDialog(i, info) end
 function mgr:DeleteLayout(i) table.remove(self.layoutInfo.layouts, i); self.layoutInfo.activeLayout = 3; self:UpdateLayoutInfo(self.layoutInfo) end
-function mgr:EnterEditMode() self.editModeActive = true; self:Show(); self:SetHasActiveChanges(false); EventRegistry:TriggerEvent("EditMode.Enter") end
-function mgr:ExitEditMode() self.editModeActive = false; self:RevertAllChanges(); self:Hide(); EventRegistry:TriggerEvent("EditMode.Exit") end
+-- RefreshStatusTrackingBar2 runs on every enter and exit, as in EditModeManager.lua.
+function mgr:RefreshStatusTrackingBar2()
+  SecondaryStatusTrackingBarContainer.isInEditMode = self.editModeActive
+  SecondaryStatusTrackingBarContainer:UpdateShownState()
+end
+function mgr:EnterEditMode() self.editModeActive = true; self:Show(); self:SetHasActiveChanges(false); self:RefreshStatusTrackingBar2(); EventRegistry:TriggerEvent("EditMode.Enter") end
+function mgr:ExitEditMode() self.editModeActive = false; self:RevertAllChanges(); self:Hide(); self:RefreshStatusTrackingBar2(); EventRegistry:TriggerEvent("EditMode.Exit") end
 function mgr:SelectSystemFrame(f) f.isSelected = true; EditModeSystemSettingsDialog:AttachToSystemFrame(f) end
 
 EditModeSystemSettingsDialog = CreateFrame("Frame", "EditModeSystemSettingsDialog", UIParent)

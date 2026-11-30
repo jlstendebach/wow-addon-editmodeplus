@@ -62,14 +62,31 @@ check("resolve bad path", ev('EditModePlus.Resolve("MainActionBar.Nope")') is No
 run('EditModePlus.Set("Minimap", "visibility", "hide")')
 check("hidden minimap not visible", not ev("Minimap:IsVisible()"))
 check("saved straight to the layout", ev('EditModePlusDB.profiles["account:Josten"].entries.Minimap.visibility') == "hide")
+check("hidden in place: parent unchanged", ev("Minimap:GetParent() == UIParent"))
 run('Minimap:Show()')
-check("Blizzard Show() can't reveal it", not ev("Minimap:IsVisible()"))
+check("Blizzard Show() can't reveal it", not ev("Minimap:IsShown()"))
+run('Minimap:SetShown(true)')
+check("Blizzard SetShown(true) can't reveal it", not ev("Minimap:IsShown()"))
 run('Minimap:SetParent(WorldFrame)')
-check("Blizzard reparent gets re-hidden", ev("Minimap:GetParent() == EditModePlusHider"))
+check("Blizzard reparenting it is left alone, still hidden", ev("Minimap:GetParent() == WorldFrame") and not ev("Minimap:IsShown()"))
 run('EditModePlus.Set("Minimap", "visibility", nil)')
-check("unhide restores latest parent", ev("Minimap:GetParent() == WorldFrame"))
+check("unhide shows it again (Blizzard last wanted it shown)", ev("Minimap:IsShown()") and ev("Minimap:GetParent() == WorldFrame"))
 check("empty entry removed", ev('EditModePlus.GetEntry("Minimap")') is None)
 run('Minimap:SetParent(UIParent)')
+
+# Edit Mode systems: hide with the built-in method, not Blizzard's Lua override.
+run('EditModePlus.Set("MultiBarBottomLeft", "visibility", "hide")')
+check("system hidden", not ev("MultiBarBottomLeft:IsShown()"))
+check("system's Lua Hide override not run (no snapped frames broken)", ev("__stub.snapBreaks") == 0)
+run('MultiBarBottomLeft:ShowBase()')
+check("Blizzard's ShowBase can't reveal it", not ev("MultiBarBottomLeft:IsShown()"))
+run('__stub.combat = true; __stub.secure = true; MultiBarBottomLeft:Show(); __stub.secure = false')
+check("shown by Blizzard in combat: invisible instead", ev("MultiBarBottomLeft:IsShown()") and ev("MultiBarBottomLeft:GetAlpha()") == 0)
+check("nothing blocked doing it", len(list(ev("__stub.blocked").values())) == 0)
+run('__stub.combat = false; __stub.Fire("PLAYER_REGEN_ENABLED")')
+check("after combat: properly hidden, opacity restored", not ev("MultiBarBottomLeft:IsShown()") and ev("MultiBarBottomLeft:GetAlpha()") == 1)
+run('EditModePlus.Clear("MultiBarBottomLeft")')
+check("system back", ev("MultiBarBottomLeft:IsShown()") and ev("__stub.snapBreaks") == 0)
 
 # --- Opacity multiplies Blizzard's own --------------------------------------
 run('EditModePlus.Set("Minimap", "alpha", 0.5)')
@@ -79,6 +96,32 @@ check("Blizzard opacity combines with ours", abs(ev("Minimap:GetAlpha()") - 0.4)
 run('EditModePlus.Set("Minimap", "alpha", nil)')
 check("opacity reset restores Blizzard's value", abs(ev("Minimap:GetAlpha()") - 0.8) < 1e-6)
 run('Minimap:SetAlpha(1)')
+
+# --- Status Bar 2: hiding must keep the parent Blizzard relies on ------------
+run('EditModePlus.Set("SecondaryStatusTrackingBarContainer", "visibility", "hide")')
+check("Status Bar 2 hidden", not ev("SecondaryStatusTrackingBarContainer:IsVisible()"))
+check("Status Bar 2 keeps its parent", ev("SecondaryStatusTrackingBarContainer:GetParent() == StatusTrackingBarManager"))
+ok_update = lua.execute('''return (pcall(SecondaryStatusTrackingBarContainer.UpdateShownState, SecondaryStatusTrackingBarContainer))''')
+check("Blizzard's bar update runs without error while hidden", ok_update)
+check("and the bar stays hidden", not ev("SecondaryStatusTrackingBarContainer:IsShown()"))
+enter = lua.execute('''
+local ok, err = pcall(EditModeManagerFrame.EnterEditMode, EditModeManagerFrame)
+return ok, tostring(err)
+''')
+check("entering Edit Mode with Status Bar 2 hidden doesn't error " + ("" if enter[0] else enter[1]), enter[0])
+check("Edit Mode finished entering", ev("EditModePlus.IsEditMode()") and ev("EditModePlusToolbar:IsShown()"))
+check("hidden bar shows faded in Edit Mode", ev("SecondaryStatusTrackingBarContainer:IsShown()") and abs(ev("SecondaryStatusTrackingBarContainer:GetAlpha()") - 0.3) < 1e-6)
+exit_ = lua.execute('''
+local ok, err = pcall(EditModeManagerFrame.ExitEditMode, EditModeManagerFrame)
+return ok, tostring(err)
+''')
+check("leaving Edit Mode doesn't error " + ("" if exit_[0] else exit_[1]), exit_[0])
+check("hidden again after Edit Mode", not ev("SecondaryStatusTrackingBarContainer:IsShown()") and abs(ev("SecondaryStatusTrackingBarContainer:GetAlpha()") - 1) < 1e-6)
+run('SecondaryStatusTrackingBarContainer.shownBarIndex = 0; SecondaryStatusTrackingBarContainer:UpdateShownState()')
+run('EditModePlus.Set("SecondaryStatusTrackingBarContainer", "visibility", nil)')
+check("unhiding respects Blizzard hiding it meanwhile", not ev("SecondaryStatusTrackingBarContainer:IsShown()"))
+run('SecondaryStatusTrackingBarContainer.shownBarIndex = 1; SecondaryStatusTrackingBarContainer:UpdateShownState()')
+check("Blizzard can show it again once unhidden", ev("SecondaryStatusTrackingBarContainer:IsShown()"))
 
 # --- Gryphon fix: end cap strata pinned below the bars ----------------------
 run('EditModePlus.Set("MainActionBar.EndCaps.LeftEndCap", "strata", "LOW")')
@@ -109,6 +152,7 @@ check("no blocked actions in combat", len(list(ev("__stub.blocked").values())) =
 check("pending in combat", ev('EditModePlus.GetStatus("MultiBarBottomLeft")') == "pending")
 run('__stub.combat = false; __stub.Fire("PLAYER_REGEN_ENABLED")')
 check("applied after combat", not ev("MultiBarBottomLeft:IsVisible()"))
+check("still no snapped frames broken", ev("__stub.snapBreaks") == 0)
 run('EditModePlus.Clear("MultiBarBottomLeft")')
 check("bar back", ev("MultiBarBottomLeft:IsVisible()"))
 
@@ -403,7 +447,7 @@ lua3.execute((HERE / "wowstub.lua").read_text())
 lua3.execute('''
 __newglobals = {}
 local allowed = { EditModePlus=1, EditModePlusDB=1, EditModePlusRaidDriver=1, SLASH_EDITMODEPLUS1=1, SLASH_EDITMODEPLUS2=1,
-  EditModePlus_OnAddonCompartmentClick=1, EditModePlusHider=1, EditModePlusPicker=1, EditModePlusFrame=1,
+  EditModePlus_OnAddonCompartmentClick=1, EditModePlusPicker=1, EditModePlusFrame=1,
   EditModePlusPanel=1, EditModePlusToolbar=1 }
 setmetatable(_G, { __newindex = function(t, k, v) if not allowed[k] then __newglobals[#__newglobals + 1] = k end rawset(t, k, v) end })
 ''')
