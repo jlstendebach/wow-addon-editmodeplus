@@ -170,7 +170,6 @@ pcall(function()
     RegisterStateDriver(frame, "visibility", "show")
     driver = frame
 end)
-RaidGroups.driver = driver
 
 local driverRefs = {}     -- frame ref label -> frame already given to the driver
 local driverAttrs = {}    -- attribute -> last value given to the driver
@@ -393,3 +392,10 @@ events:SetScript("OnEvent", function(_, event)
         if wasPending then EditModePlus.Events.Send("SettingsApplied") end
     end
 end)
+
+-- For tests only (docs/architecture.md, rule 6).
+RaidGroups._test = {}
+
+function RaidGroups._test.Driver()
+    return driver
+end

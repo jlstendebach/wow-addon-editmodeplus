@@ -38,7 +38,6 @@ panel:SetFrameLevel(210)
 panel:SetClampedToScreen(true)
 panel:EnableMouse(true)
 panel:Hide()
-EM.panel = panel
 
 -- Same border and background as Edit Mode's own dialogs.
 local function AddBorder(frame)
@@ -187,9 +186,6 @@ function EM.ShowFree(path)
     EditModePlus.Picker:Highlight(Paths.Resolve(path))
 end
 
-function EM.GetTarget()
-    return panel:IsShown() and controls:GetTarget() or nil
-end
 
 function EM.HidePanel()
     panel:Hide()
@@ -211,7 +207,6 @@ toolbar:SetFrameStrata("DIALOG")
 toolbar:SetFrameLevel(210)
 toolbar:EnableMouse(true)
 toolbar:Hide()
-EM.toolbar = toolbar
 
 AddBorder(toolbar)
 
@@ -306,3 +301,11 @@ events:SetScript("OnEvent", function(self, event)
     Init()
     if event == "PLAYER_LOGIN" and initialized then self:UnregisterAllEvents() end
 end)
+
+-- For tests only (docs/architecture.md, rule 6).
+EM._test = {}
+
+-- What the panel shows settings for, while it's shown.
+function EM._test.Target()
+    return panel:IsShown() and controls:GetTarget() or nil
+end

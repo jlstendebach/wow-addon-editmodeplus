@@ -244,7 +244,12 @@ lands.
       `Settings.AddField`, so Settings no longer names it. `/emp debug` goes
       through `Settings.ToggleDebug`. The 5-second fallback layout is
       Settings'; the re-applies after login stay Frames'.
-   6. test-only helpers under `Module._test`;
+   6. **Done (2026-12-02).** Test-only helpers under `Module._test`: the
+      panel's target (`EditMode._test.Target`), the picker's candidate
+      (`Picker._test.Current`) and the raid driver (`RaidGroups._test.Driver`).
+      The panel's and bar's frames, which nothing used, are no longer on
+      its table. A test checks the addon never uses a `_test` helper and
+      that every one is used by a test.
    7. one folder per module, and the module rules test.
 
 ## Test in game when the refactor is done
@@ -283,6 +288,9 @@ commits finds the one that broke it.
   after a `/reload`, settings made outside Edit Mode save at once, a
   protected frame changed in combat says it waits and applies after, and
   a raid wrap set before this version still loads (its saved field).
+- **Step 5.6, test-only helpers:** nothing new in game; the addon loads with
+  no Lua errors, the picker works (wheel, click, Escape) and raid groups
+  wrap in and out of combat.
 
 ## Choices made along the way
 

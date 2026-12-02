@@ -327,11 +327,6 @@ function Picker:Stop()
     if overlay:IsShown() then overlay:Hide() end
 end
 
--- Path of the candidate under the cursor (for tests and debugging).
-function Picker:Current()
-    local c = stack[index]
-    return c and (Paths.GetPath(c.obj) or SafeCall(c.obj, "GetDebugName"))
-end
 
 function Picker:IsActive()
     return overlay:IsShown()
@@ -377,3 +372,12 @@ events:SetScript("OnEvent", function()
         EditModePlus.Print(L.PICK_STOPPED_COMBAT)
     end
 end)
+
+-- For tests only (docs/architecture.md, rule 6).
+Picker._test = {}
+
+-- Path (or debug name) of the candidate under the cursor.
+function Picker._test.Current()
+    local c = stack[index]
+    return c and (Paths.GetPath(c.obj) or SafeCall(c.obj, "GetDebugName"))
+end

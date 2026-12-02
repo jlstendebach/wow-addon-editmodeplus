@@ -195,7 +195,7 @@ check("edit mode flag", ev("EditModePlus.Settings.IsEditMode()"))
 check("toolbar shown", ev("EditModePlusToolbar:IsShown()"))
 run('EditModeManagerFrame:SelectSystemFrame(MultiBarBottomLeft)')
 check("panel docks to Blizzard's dialog", ev("EditModePlusPanel:IsShown()"))
-check("panel targets the selected system", ev("EditModePlus.EditMode.GetTarget()") == "MultiBarBottomLeft")
+check("panel targets the selected system", ev("EditModePlus.EditMode._test.Target()") == "MultiBarBottomLeft")
 check("toolbar above the Edit Mode window when it fits", ev("(EditModePlusToolbar:GetPoint(1))") == "BOTTOM"
       and ev("select(2, EditModePlusToolbar:GetPoint(1)) == EditModeManagerFrame"))
 run('EditModeManagerFrame.__rect = { 728, 360, 465, 700 }; EditModeManagerFrame:GetScript("OnDragStop")(EditModeManagerFrame)')
@@ -353,7 +353,7 @@ check("combined groups: wrap does nothing", anchor(5) == ("TOPLEFT", "CompactRai
 run('CompactRaidFrameContainer.groupMode = "discrete"; EditModePlus.Events.Send("SettingsApplied")')
 check("separate groups again: wraps", anchor(5) == ("TOPLEFT", "CompactRaidFrameContainer", "TOPLEFT", 0, -120))
 
-check("secure driver set up", ev("EditModePlus.RaidGroups.driver ~= nil"))
+check("secure driver set up", ev("EditModePlus.RaidGroups._test.Driver() ~= nil"))
 n_blocked = len(list(ev("__stub.blocked").values()))
 run('__stub.combat = true; FlowContainer_DoLayout(CompactRaidFrameContainer); EditModePlus.Events.Send("SettingsApplied")')
 check("raid change in combat: nothing blocked", len(list(ev("__stub.blocked").values())) == n_blocked)
@@ -440,7 +440,7 @@ EditModePlusPicker:GetScript("OnUpdate")(EditModePlusPicker, 1)
 ''')
 offered = []
 for _ in range(5):
-    offered.append(ev("EditModePlus.Picker:Current()"))
+    offered.append(ev("EditModePlus.Picker._test.Current()"))
     run('EditModePlusPicker:GetScript("OnMouseWheel")(EditModePlusPicker, -1)')
 run('EditModePlus.Picker:Stop()')
 check("picker never offers Edit Mode's selection box", offered and not any(p and "Selection" in p for p in offered))
@@ -459,7 +459,7 @@ run, ev = client()
 run('EditModeManagerFrame:EnterEditMode()')
 run('EditModeManagerFrame:SelectSystemFrame(MultiBarBottomLeft)')
 run('EditModePlus.EditMode.ShowFree("Minimap")')
-check("free panel shown", ev("EditModePlusPanel:IsShown()") and ev("EditModePlus.EditMode.GetTarget()") == "Minimap")
+check("free panel shown", ev("EditModePlusPanel:IsShown()") and ev("EditModePlus.EditMode._test.Target()") == "Minimap")
 check("Blizzard selection cleared", not ev("EditModeSystemSettingsDialog:IsShown()"))
 run('EditModeManagerFrame:ExitEditMode()')
 check("panel hidden on exit", not ev("EditModePlusPanel:IsShown()"))
@@ -562,6 +562,21 @@ sources = "".join((ADDON / name).read_text() for name in FILES)
 keys = re.findall(r"^    ([A-Z][A-Z0-9_]+) = ", (ADDON / "Core.lua").read_text(), re.M)
 unused = [k for k in keys if not re.search(r"L\.%s\b" % k, sources)]
 check("every string in L is used" + (" (unused: %s)" % ", ".join(unused) if unused else ""), keys and not unused)
+
+# --- Test-only helpers -------------------------------------------------------------
+# They live under Module._test (rule 6): the addon itself never reaches them,
+# and none is left behind that no test uses.
+helpers, misuse = set(), []
+for name in FILES:
+    code = re.sub(r"--[^\n]*", "", (ADDON / name).read_text())
+    helpers |= set(re.findall(r"^function\s+(\w+\._test\.\w+)\s*\(", code, re.M))
+    rest = re.sub(r"^\w+\._test = \{\}$|^function\s+\w+\._test\.\w+\s*\(", "", code, flags=re.M)
+    misuse += ["%s:%d" % (name, rest.count("\n", 0, m.start()) + 1) for m in re.finditer(r"\b_test\b", rest)]
+check("the addon never uses its test-only helpers" + (" (%s)" % ", ".join(misuse) if misuse else ""), not misuse)
+tests = pathlib.Path(__file__).read_text()
+unused = sorted(h for h in helpers if not re.search(r"\._test\.%s\b" % h.split(".")[2], tests))
+check("every test-only helper is used by a test" + (" (unused: %s)" % ", ".join(unused) if unused else ""),
+      helpers and not unused)
 
 # --- Globals -------------------------------------------------------------------------
 # No global table: the addon's own is private (rule 5). Its globals are only
