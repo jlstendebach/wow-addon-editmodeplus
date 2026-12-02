@@ -1,7 +1,8 @@
 """Loads EditModePlus into a stubbed WoW client (real Lua 5.1) and checks behavior.
 
-The stub follows Blizzard's Forever Edit Mode call order, but it is not the
-real client: anything here still needs checking in game.
+The stub follows Blizzard's Forever source (docs/architecture.md, "The game's
+code we rely on"), but it is not the real client: anything here still needs
+checking in game.
 
     pip install lupa
     python tests/test.py
@@ -14,18 +15,11 @@ from lupa import lua51
 
 ADDON = pathlib.Path(__file__).resolve().parent.parent / "EditModePlus"
 HERE = pathlib.Path(__file__).resolve().parent
-
-FILES = re.findall(r"^(\w+\.lua)\s*$", (ADDON / "EditModePlus.toc").read_text(), re.M)
-
-TOC_VERSION = re.search(r"^## Version: (.+)$", (ADDON / "EditModePlus.toc").read_text(), re.M).group(1).strip()
-
-lua = lua51.LuaRuntime(unpack_returned_tuples=True)
-lua.execute((HERE / "wowstub.lua").read_text())
-lua.execute('__stub.metadata.EditModePlus = { Version = "%s" }' % TOC_VERSION)
-ns = lua.eval("{}")
-loader = lua.execute("return function(src, name) return assert(loadstring(src, name)) end")
-for name in FILES:
-    loader((ADDON / name).read_text(), "@" + name)("EditModePlus", ns)
+TOC = (ADDON / "EditModePlus.toc").read_text()
+# The files it loads, in order, as paths in the addon folder (the .toc writes
+# them the game's way, Core\Core.lua).
+FILES = [f.replace("\\", "/") for f in re.findall(r"^([\w\\]+\.lua)\s*$", TOC, re.M)]
+TOC_VERSION = re.search(r"^## Version: (.+)$", TOC, re.M).group(1).strip()
 
 results = []
 
@@ -35,23 +29,59 @@ def check(label, cond):
     print(("PASS " if cond else "FAIL ") + label)
 
 
-run = lua.execute
-ev = lua.eval
+ADDED_GLOBALS = set()   # every global the addon's files define as they load
 
-run('''
-__stub.Fire("ADDON_LOADED", "EditModePlus")
-__stub.Fire("PLAYER_LOGIN")
-__stub.RunTimers()
-EditModeManagerFrame:UpdateLayoutInfo()
-''')
 
-# --- Profiles follow the active layout --------------------------------------
+def client(before_load="", track_globals=False):
+    """A fresh client with EditModePlus loaded and logged in, on the account
+    layout "Josten". before_load runs after the stub and before the addon, to
+    change what the addon sees at load. With track_globals, every global set
+    from then on (by the addon, or the stub on its behalf) is listed in
+    __newglobals."""
+    lua = lua51.LuaRuntime(unpack_returned_tuples=True)
+    lua.execute((HERE / "wowstub.lua").read_text())
+    lua.execute('__stub.metadata.EditModePlus = { Version = "%s" }' % TOC_VERSION)
+    lua.execute(before_load)
+    if track_globals:
+        lua.execute('''
+            __newglobals = {}
+            setmetatable(_G, { __newindex = function(t, k, v)
+                __newglobals[#__newglobals + 1] = tostring(k); rawset(t, k, v)
+            end })
+        ''')
+    ns = lua.eval("{}")
+    loader = lua.execute("return function(src, name) return assert(loadstring(src, name)) end")
+    names = "(function() local t = {} for k in pairs(_G) do t[#t + 1] = tostring(k) end return t end)()"
+    before = set(lua.eval(names).values())
+    for name in FILES:
+        loader((ADDON / name).read_text(), "@" + name)("EditModePlus", ns)
+    ADDED_GLOBALS.update(set(lua.eval(names).values()) - before)
+    # The tests' handle on the addon.
+    lua.globals().EditModePlus = ns.EditModePlus
+    lua.execute('''
+        __stub.Fire("ADDON_LOADED", "EditModePlus")
+        __stub.Fire("PLAYER_LOGIN")
+        __stub.RunTimers()
+        EditModeManagerFrame:UpdateLayoutInfo()
+    ''')
+    return lua.execute, lua.eval
+
+
+# --- Loading -------------------------------------------------------------------
+run, ev = client()
 check("files loaded in toc order", FILES == ["Core.lua", "Picker.lua", "RaidGroups.lua", "Controls.lua", "UI.lua", "EditMode.lua"])
-check("profile is the active account layout", ev("EditModePlus.GetProfileKey()") == "account:Josten")
-
+on_disk = sorted(f.relative_to(ADDON).as_posix() for f in ADDON.rglob("*.lua"))
+check("the .toc loads every file in the addon's folder, and only those", on_disk == sorted(FILES))
+# The README's file list has every file, and only those.
+readme = (ADDON.parent / "README.md").read_text()
+listed = set(re.findall(r"^\| `(\w+\.lua)` \|", readme, re.M))
+check("the README lists every file", listed == set(FILES))
 check("version read from the .toc", ev("EditModePlus.VERSION") == TOC_VERSION)
 check("the .toc keeps the placeholder; releases and deploys stamp the real version", TOC_VERSION == "@project-version@")
 check("version shown in the window", ev('(function() for _, r in ipairs({EditModePlusFrame:GetRegions()}) do if r.__text == "v" .. EditModePlus.VERSION then return true end end end)()'))
+
+# --- Profiles follow the active layout --------------------------------------
+check("profile is the active account layout", ev("EditModePlus.GetProfileKey()") == "account:Josten")
 
 # --- Paths -------------------------------------------------------------------
 check("path for named frame", ev("EditModePlus.GetPath(Minimap)") == "Minimap")
@@ -102,17 +132,17 @@ run('Minimap:SetAlpha(1)')
 run('EditModePlus.Set("SecondaryStatusTrackingBarContainer", "visibility", "hide")')
 check("Status Bar 2 hidden", not ev("SecondaryStatusTrackingBarContainer:IsVisible()"))
 check("Status Bar 2 keeps its parent", ev("SecondaryStatusTrackingBarContainer:GetParent() == StatusTrackingBarManager"))
-ok_update = lua.execute('''return (pcall(SecondaryStatusTrackingBarContainer.UpdateShownState, SecondaryStatusTrackingBarContainer))''')
+ok_update = run('''return (pcall(SecondaryStatusTrackingBarContainer.UpdateShownState, SecondaryStatusTrackingBarContainer))''')
 check("Blizzard's bar update runs without error while hidden", ok_update)
 check("and the bar stays hidden", not ev("SecondaryStatusTrackingBarContainer:IsShown()"))
-enter = lua.execute('''
+enter = run('''
 local ok, err = pcall(EditModeManagerFrame.EnterEditMode, EditModeManagerFrame)
 return ok, tostring(err)
 ''')
 check("entering Edit Mode with Status Bar 2 hidden doesn't error " + ("" if enter[0] else enter[1]), enter[0])
 check("Edit Mode finished entering", ev("EditModePlus.IsEditMode()") and ev("EditModePlusToolbar:IsShown()"))
 check("hidden bar shows faded in Edit Mode", ev("SecondaryStatusTrackingBarContainer:IsShown()") and abs(ev("SecondaryStatusTrackingBarContainer:GetAlpha()") - 0.3) < 1e-6)
-exit_ = lua.execute('''
+exit_ = run('''
 local ok, err = pcall(EditModeManagerFrame.ExitEditMode, EditModeManagerFrame)
 return ok, tostring(err)
 ''')
@@ -262,8 +292,7 @@ def anchor(n):
       return {{p, rel and rel:GetName(), rp, x, y}}
     end)()''').values())
 
-run('if EditModeManagerFrame:IsEditModeActive() then EditModeManagerFrame:ExitEditMode() end; EditModePlus.DiscardStaged()')
-run('EditModeManagerFrame:SelectLayout(3)')
+run, ev = client()
 check("raid groups start in one line", anchor(5) == ("TOPLEFT", "CompactRaidFrameContainer", "TOPLEFT", 288, 0))
 run('EditModePlus.Set("CompactRaidFrameContainer", "groupsPerLine", 4)')
 check("group 5 moves under group 1", anchor(5) == ("TOPLEFT", "CompactRaidFrameContainer", "TOPLEFT", 0, -120))
@@ -336,7 +365,7 @@ check("driver stays off once it's turned off", anchor(5) == ("TOPLEFT", "Compact
 
 run('EditModeManagerFrame:EnterEditMode()')
 run('EditModeManagerFrame:SelectSystemFrame(CompactRaidFrameContainer)')
-chosen = lua.execute('''
+chosen = run('''
 local f = EnumerateFrames()
 while f do
   if rawget(f, "__menu") then
@@ -354,7 +383,7 @@ check("not saved until Save", ev('EditModePlusDB.profiles["account:Josten"].entr
 run('EditModeManagerFrame:SaveLayoutChanges()')
 check("Save keeps the wrap", ev('EditModePlusDB.profiles["account:Josten"].entries.CompactRaidFrameContainer.groupsPerLine') == 4)
 run('EditModeManagerFrame:SelectSystemFrame(MultiBarBottomLeft)')
-other = lua.execute('''
+other = run('''
 local f = EnumerateFrames()
 while f do
   if rawget(f, "__menu") then
@@ -375,6 +404,7 @@ run('EditModeManagerFrame:ExitEditMode()')
 run('EditModePlus.Clear("CompactRaidFrameContainer")')
 
 # --- Picker ------------------------------------------------------------------
+run, ev = client()
 run('''
 __picked = nil
 EditModePlus.Picker:Start(function(p) __picked = p end, function() __done = true end)
@@ -398,6 +428,7 @@ check("picker finds the gryphon", ev("__picked") in ("MainActionBar.EndCaps.Left
 check("done callback", ev("__done") == True)
 
 # --- Free panel in Edit Mode -------------------------------------------------
+run, ev = client()
 run('EditModeManagerFrame:EnterEditMode()')
 run('EditModeManagerFrame:SelectSystemFrame(MultiBarBottomLeft)')
 run('EditModePlus.EditMode.ShowFree("Minimap")')
@@ -407,8 +438,9 @@ run('EditModeManagerFrame:ExitEditMode()')
 check("panel hidden on exit", not ev("EditModePlusPanel:IsShown()"))
 
 # --- Controls: dropdowns drive settings --------------------------------------
+run, ev = client()
 run('EditModePlus.UI:Select("MultiBarBottomLeft")')
-picked = lua.execute('''
+picked = run('''
 -- Find the visibility dropdown of the overview's controls: first menu with "Hidden".
 local result
 local seen = {}
@@ -443,7 +475,7 @@ end
 return result ~= nil
 ''')
 check("choosing Hidden in the dropdown hides the bar", picked and not ev("MultiBarBottomLeft:IsVisible()"))
-strata = lua.execute('''
+strata = run('''
 local f = EnumerateFrames()
 while f do
   if rawget(f, "__menu") then
@@ -458,33 +490,25 @@ return false
 check("choosing a strata applies it", strata and ev("MultiBarBottomLeft:GetFrameStrata()") == "HIGH")
 run('EditModePlus.Clear("MultiBarBottomLeft")')
 
-# --- No stray globals -----------------------------------------------------------
-lua3 = lua51.LuaRuntime(unpack_returned_tuples=True)
-lua3.execute((HERE / "wowstub.lua").read_text())
-lua3.execute('''
-__newglobals = {}
-local allowed = { EditModePlus=1, EditModePlusDB=1, EditModePlusRaidDriver=1, SLASH_EDITMODEPLUS1=1, SLASH_EDITMODEPLUS2=1,
-  EditModePlus_OnAddonCompartmentClick=1, EditModePlusPicker=1, EditModePlusFrame=1,
-  EditModePlusPanel=1, EditModePlusToolbar=1 }
-setmetatable(_G, { __newindex = function(t, k, v) if not allowed[k] then __newglobals[#__newglobals + 1] = k end rawset(t, k, v) end })
-''')
-ns3 = lua3.eval("{}")
-loader3 = lua3.execute("return function(src, name) return assert(loadstring(src, name)) end")
-for name in FILES:
-    loader3((ADDON / name).read_text(), "@" + name)("EditModePlus", ns3)
-lua3.execute('''
-__stub.Fire("ADDON_LOADED", "EditModePlus"); __stub.Fire("PLAYER_LOGIN"); __stub.RunTimers()
-EditModeManagerFrame:UpdateLayoutInfo()
+# --- Globals -------------------------------------------------------------------------
+# The addon's globals are only what the game needs by name: the saved
+# variables, the slash command, the addon compartment function and named
+# frames; and (until it goes) the addon's own table. Set at load or later.
+run, ev = client(track_globals=True)
+run('''
 EditModeManagerFrame:EnterEditMode()
 EditModeManagerFrame:SelectSystemFrame(MultiBarBottomLeft)
 EditModePlus.Set("Minimap", "alpha", 0.5)
 EditModeManagerFrame:ExitEditMode()
 SlashCmdList.EDITMODEPLUS("")
 ''')
-stray = list(lua3.eval("__newglobals").values())
-check("no stray globals " + (str(stray) if stray else ""), not stray)
+made = set(ev("__newglobals").values()) | ADDED_GLOBALS
+stray = sorted(g for g in made if g not in ("EditModePlus", "EditModePlusDB", "EditModePlus_OnAddonCompartmentClick")
+               and not re.match(r"^SLASH_EDITMODEPLUS\d$", g) and not re.match(r"^EditModePlus[A-Z]\w*$", g))
+check("its only globals are saved variables, the slash command, the compartment function and named frames"
+      + (" (%s)" % ", ".join(stray) if stray else ""), not stray)
 
-print("\nprinted:", list(ev("__stub.printed").values()))
-fails = [r for r in results if not r[1]]
-print(f"\n{len(results) - len(fails)}/{len(results)} passed")
-sys.exit(1 if fails else 0)
+print()
+failed = [label for label, ok in results if not ok]
+print("%d passed, %d failed" % (len(results) - len(failed), len(failed)))
+sys.exit(1 if failed else 0)

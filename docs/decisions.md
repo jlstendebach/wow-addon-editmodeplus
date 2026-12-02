@@ -130,6 +130,20 @@ again by accident. Add to it as decisions are made.
   apart from the names). Josh installs the addon himself; nothing writes to his
   WoW folder but these.
 
+- **The template's test harness, this addon's own stub** (2026-12-02,
+  Josh, on Claude's advice). `tests/test.py` follows the template's: its
+  `client()` loader, a fresh client per scenario, and its rule checks at
+  the end, with this addon's tests in between. `tests/wowstub.lua` stays
+  this addon's own rather than merged into the template's, as the playbook
+  otherwise asks: its tests depend on a frame model the template's stub
+  doesn't have (sizes and anchors, protected frames that block changes in
+  combat, `Show` firing `OnShow`, Edit Mode systems' `Hide` overrides over
+  the built-in methods, Edit Mode's manager, secure handlers and state
+  drivers), and the template's tooltip, items, money and menus aren't used
+  here. Rebuilding one model into the other would cost hours and risk
+  changing what the tests prove. Pieces of the template's stub come over
+  when the addon first needs them.
+
 ## Open items
 
 - **Unconfirmed in game**: the secure driver re-wrapping raid groups in

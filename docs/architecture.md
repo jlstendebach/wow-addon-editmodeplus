@@ -199,8 +199,10 @@ lands.
    `@project-version@`.
 2. **Done (2026-12-02).** `docs`: `CLAUDE.md`, the README's file list and
    saved data, `decisions.md`, this file, `ui-design.md`.
-3. `test`: the template's test harness (a fresh client per
-   scenario, globals tracked) and the rules tests that pass today.
+3. **Done (2026-12-02).** `test`: the template's test harness
+   (`client()`: a fresh client per scenario, the addon's globals tracked)
+   and the rules tests that pass today (the `.toc` loads every file, the
+   README lists every file).
 4. `fix`: character layouts keyed before the realm name is known.
 5. `refactor`, one commit each, no change in behavior:
    1. the events bus with its catalogue, replacing the broadcast;
