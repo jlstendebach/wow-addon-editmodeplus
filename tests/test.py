@@ -70,13 +70,14 @@ def client(before_load="", track_globals=False):
 
 # --- Loading -------------------------------------------------------------------
 run, ev = client()
-check("files loaded in toc order", FILES == ["Core.lua", "Events.lua", "Paths.lua", "Settings.lua", "Frames.lua", "Widgets.lua", "Picker.lua", "Controls.lua", "RaidGroups.lua", "UI.lua", "EditMode.lua", "EditModeWatcher.lua"])
+check("files loaded in toc order", FILES == ["Core/Core.lua", "Core/Events.lua", "Core/Paths.lua", "Core/Settings.lua", "Core/Frames.lua", "UI/Widgets.lua", "UI/Picker.lua", "FrameSettings/FrameSettings.lua", "RaidGroups/RaidGroups.lua", "Overview/Overview.lua", "EditModePanel/EditModePanel.lua", "Core/EditModeWatcher.lua"])
 on_disk = sorted(f.relative_to(ADDON).as_posix() for f in ADDON.rglob("*.lua"))
-check("the .toc loads every file in the addon's folder, and only those", on_disk == sorted(FILES))
-# The README's file list has every file, and only those.
+check("the .toc loads every file in the addon's folders, and only those", on_disk == sorted(FILES))
+# The README's file list, one table per folder, has every file under its own.
 readme = (ADDON.parent / "README.md").read_text()
-listed = set(re.findall(r"^\| `(\w+\.lua)` \|", readme, re.M))
-check("the README lists every file", listed == set(FILES))
+listed = {"%s/%s" % (folder, f) for folder, table in re.findall(r"^\*\*`(\w+)/`\*\*[^\n]*\n\n((?:\|[^\n]*\n)+)", readme, re.M)
+          for f in re.findall(r"^\| `(\w+\.lua)` \|", table, re.M)}
+check("the README lists every file under its folder", listed == set(FILES))
 check("version read from the .toc", ev("EditModePlus.VERSION") == TOC_VERSION)
 check("the .toc keeps the placeholder; releases and deploys stamp the real version", TOC_VERSION == "@project-version@")
 check("Options > AddOns has its page", list(ev("__stub.categories").values()) == ["Edit Mode Plus"])
@@ -464,7 +465,7 @@ check("Blizzard selection cleared", not ev("EditModeSystemSettingsDialog:IsShown
 run('EditModeManagerFrame:ExitEditMode()')
 check("panel hidden on exit", not ev("EditModePlusPanel:IsShown()"))
 
-# --- Controls: dropdowns drive settings --------------------------------------
+# --- The settings block: dropdowns drive settings ----------------------------
 run, ev = client()
 run('SlashCmdList.EDITMODEPLUS("")')
 check("the overview says which layout it shows", ev('(function() for _, r in ipairs({EditModePlusFrame:GetRegions()}) do if r.__text == "Layout: Josten" then return true end end end)()'))
@@ -489,7 +490,7 @@ local function scan(t)
     end
   end
 end
--- Controls frames are children created via CreateFrame, reachable through __parent links only,
+-- The block's frames are children created via CreateFrame, reachable through __parent links only,
 -- so walk every frame the stub created.
 local f = EnumerateFrames()
 while f and not result do
@@ -522,6 +523,118 @@ return false
 check("choosing a strata applies it", strata and ev("MultiBarBottomLeft:GetFrameStrata()") == "HIGH")
 run('EditModePlus.Settings.Clear("MultiBarBottomLeft")')
 
+# =============================================================================
+# The rules (docs/architecture.md). Keep these at the end of the file.
+# =============================================================================
+
+# --- Architecture (docs/architecture.md) ---------------------------------------
+# Every call one file makes into another module is checked against the rules:
+# calls go down the layers, across between features only along the allowed
+# links, never up; and only to names on the target module's list of public
+# APIs, read from the architecture document. A file that's added must be given
+# its module by its folder; a folder that's added needs its module here (and in
+# the architecture document).
+MODULE_FOLDER = {"Core": "Core", "UI": "UI kit", "FrameSettings": "Frame settings",
+                 "EditModePanel": "Edit Mode panel", "Overview": "Overview", "RaidGroups": "Raid groups"}
+MODULE_OF = {name: MODULE_FOLDER[name.split("/")[0]] for name in FILES
+             if "/" in name and name.split("/")[0] in MODULE_FOLDER}
+LAYER = {"Core": 0, "UI kit": 1, "Frame settings": 2, "Edit Mode panel": 3, "Overview": 3, "Raid groups": 3}
+# Feature to feature (the architecture document's rule 2).
+ALLOWED_ACROSS = {("Edit Mode panel", "Overview")}
+ARCHITECTURE = (ADDON.parent / "docs" / "architecture.md").read_text()
+
+
+def public_apis():
+    """{ module: { "Table.name" or "Table.*" } }, from the document's list."""
+    section = ARCHITECTURE.split("## Public APIs", 1)[1].split("\n## ", 1)[0]
+    apis = {}
+    for module, names in re.findall(r"^- \*\*(.+?)\*\*: (.+)$", section, re.M):
+        apis[module] = set(re.findall(r"`([\w.*]+)`", names))
+    return apis
+
+
+def module_tables():
+    """{ table: file } for every module table (EditModePlus.X = X)."""
+    owner = {}
+    for name in FILES:
+        for table in re.findall(r"^EditModePlus\.([A-Z]\w*)\s*=\s*\1\s*$", (ADDON / name).read_text(), re.M):
+            owner.setdefault(table, name)
+    return owner
+
+
+def module_calls():
+    """{ (from file, to file, "Table.name") }: every use a file makes of another
+    file's module table, directly (EditModePlus.X.f) or through a local alias."""
+    owner = module_tables()
+    calls = set()
+    for name in FILES:
+        code = re.sub(r"--[^\n]*", "", (ADDON / name).read_text())
+        uses = re.findall(r"EditModePlus\.([A-Z]\w+)[.:](\w+)", code)
+        for alias, table in re.findall(r"local\s+(\w+)\s*=\s*EditModePlus\.([A-Z]\w+)\b(?![.:])", code):
+            uses += [(table, field) for field in re.findall(r"(?<![\w.])" + alias + r"[.:](\w+)", code)]
+        for table, field in uses:
+            if table in owner and owner[table] != name:
+                calls.add((name, owner[table], table + "." + field))
+    return calls
+
+
+def breaks_rules(source, target, used, apis):
+    a, b = MODULE_OF[source], MODULE_OF[target]
+    if a == b:
+        return None
+    if LAYER[b] > LAYER[a]:
+        return "upward"
+    if LAYER[b] == LAYER[a] and (a, b) not in ALLOWED_ACROSS:
+        return "across without an allowed link"
+    api = apis.get(b, set())
+    if used not in api and used.split(".")[0] + ".*" not in api:
+        return "not in %s's public API" % b
+    return None
+
+
+def defines(source, name):
+    """Whether source defines Table.name (a function, a method or a field)."""
+    table, field = name.split(".")
+    return re.search(r"(?:function\s+%s[.:]%s\s*\(|^%s\.%s\s*=)" % (table, field, table, field), source, re.M)
+
+
+unplaced = [name for name in FILES if name not in MODULE_OF]
+check("every file is in a module's folder" + (" (not placed: %s)" % ", ".join(unplaced) if unplaced else ""), not unplaced)
+apis = public_apis()
+check("the architecture document lists every module's public API", set(apis) == set(LAYER))
+if not unplaced:
+    broken = sorted("%s>%s (%s: %s)" % (source, used, target, why) for source, target, used in module_calls()
+                    for why in [breaks_rules(source, target, used, apis)] if why)
+    check("no calls that break the module rules" + (" (%s)" % "; ".join(broken) if broken else ""), not broken)
+    # Every name on the list is one its module defines.
+    owner = module_tables()
+    sources = {module: "".join((ADDON / f).read_text() for f in FILES if MODULE_OF[f] == module) for module in LAYER}
+    stale = sorted(name for module, names in apis.items() for name in names
+                   if not name.endswith(".*") and not (
+                       name.startswith("EditModePlus.") and module == "Core" and defines(sources[module], name)
+                       or name.split(".")[0] in owner and MODULE_OF[owner[name.split(".")[0]]] == module
+                       and defines(sources[module], name)))
+    check("every name on the public API lists is defined by its module" + (" (%s)" % ", ".join(stale) if stale else ""),
+          not stale)
+    # The addon's own table (EditModePlus.X that isn't a module table) is
+    # Core's: only Core puts things there, and another module uses only what
+    # Core's list names, as EditModePlus.X.
+    root = {}
+    for name in FILES:
+        code = re.sub(r"--[^\n]*", "", (ADDON / name).read_text())
+        for field in re.findall(r"^function\s+EditModePlus\.(\w+)\s*\(", code, re.M) + re.findall(r"^EditModePlus\.(\w+)\s*=", code, re.M):
+            if field not in owner:
+                root.setdefault(field, set()).add(name)
+    outside = sorted("%s (%s)" % (field, ", ".join(sorted(files))) for field, files in root.items()
+                     if any(MODULE_OF[f] != "Core" for f in files))
+    check("only Core puts things on the addon's own table" + (" (%s)" % "; ".join(outside) if outside else ""), not outside)
+    unlisted = sorted({"%s>EditModePlus.%s" % (name, field) for name in FILES if MODULE_OF[name] != "Core"
+                       for field in re.findall(r"EditModePlus\.(\w+)", re.sub(r"--[^\n]*", "", (ADDON / name).read_text()))
+                       if field in root and "EditModePlus." + field not in apis["Core"]})
+    check("other modules use only the names Core lists on the addon's own table" + (" (%s)" % "; ".join(unlisted) if unlisted else ""),
+          not unlisted)
+
+
 # --- The events bus ---------------------------------------------------------------
 run, ev = client()
 run('''
@@ -547,7 +660,7 @@ check("a listener that stops listening hears nothing more", ev("__n") == 1)
 run('__paths = {}; EditModePlus.Events.Listen("SettingsChanged", function(path) table.insert(__paths, tostring(path)) end)')
 run('EditModePlus.Settings.Set("Minimap", "alpha", 0.5); EditModeManagerFrame:SelectLayout(1)')
 check("a change says which object changed; another layout says they all did", list(ev("__paths").values()) == ["Minimap", "nil"])
-known = set(re.findall(r"^    (\w+) = true,", (ADDON / "Events.lua").read_text(), re.M))
+known = set(re.findall(r"^    (\w+) = true,", (ADDON / "Core" / "Events.lua").read_text(), re.M))
 documented = set(re.findall(r"^\| `(\w+)` \|", (ADDON.parent / "docs" / "architecture.md").read_text(), re.M))
 check("the events the bus knows are the ones the architecture document lists", known == documented and len(known) > 0)
 code = "".join(re.sub(r"--[^\n]*", "", (ADDON / name).read_text()) for name in FILES)
@@ -559,7 +672,7 @@ check("every event is sent somewhere and heard somewhere" + (" (never sent: %s; 
 # --- Text ---------------------------------------------------------------------------
 # Every string in L is used somewhere.
 sources = "".join((ADDON / name).read_text() for name in FILES)
-keys = re.findall(r"^    ([A-Z][A-Z0-9_]+) = ", (ADDON / "Core.lua").read_text(), re.M)
+keys = re.findall(r"^    ([A-Z][A-Z0-9_]+) = ", (ADDON / "Core" / "Core.lua").read_text(), re.M)
 unused = [k for k in keys if not re.search(r"L\.%s\b" % k, sources)]
 check("every string in L is used" + (" (unused: %s)" % ", ".join(unused) if unused else ""), keys and not unused)
 

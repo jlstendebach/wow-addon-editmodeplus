@@ -39,7 +39,9 @@ For development, `deploy.bat` mirrors the folder into AddOns and stamps the vers
 - The Edit Mode integration only reads Edit Mode's state and hooks it with `hooksecurefunc`/`HookScript`. It never writes into Blizzard's frames or tables, to keep Edit Mode and the action bars free of taint. Its one action on Blizzard's UI is enabling the Save and Revert buttons when only Edit Mode Plus has changes.
 - Raid group wrapping re-anchors the `CompactRaidGroupN` frames after each `FlowContainer_DoLayout` of `CompactRaidFrameContainer`. Blizzard's flow layout gives every group its own line and can't wrap lines, so its settings aren't touched. In combat the group frames are protected, so a secure handler snippet (`EditModePlusRaidDriver`) does the re-anchoring: a `visibility` state driver re-sets its `statehidden` attribute right after each `GROUP_ROSTER_UPDATE` and every 0.2s, which runs the snippet. Restricted code can only anchor these frames to `$parent`, so it places wrapped groups at measured offsets from the container.
 
-Files, in `EditModePlus/` (`docs/architecture.md` says how they may use each other):
+Files, one folder per module (`docs/architecture.md` says how they may use each other), in `EditModePlus/`:
+
+**`Core/`**: what every part of the addon shares: the saved settings, applying them, and following Edit Mode.
 
 | File | What it does |
 | --- | --- |
@@ -48,13 +50,38 @@ Files, in `EditModePlus/` (`docs/architecture.md` says how they may use each oth
 | `Paths.lua` | Naming any frame or texture by a path, so its settings find it again after a reload |
 | `Settings.lua` | The saved settings: per Edit Mode layout, staged while Edit Mode is open; the only code that reads or writes `EditModePlusDB` |
 | `Frames.lua` | Applying the settings to frames and textures, and the hooks that keep them applied |
-| `Widgets.lua` | The pieces every window is built from, looking like Edit Mode's own: labels, buttons, rows, dropdowns, sliders, borders |
-| `Picker.lua` | The picker: outlines what's under the cursor, the mouse wheel steps through what's stacked there |
-| `RaidGroups.lua` | Wrapping raid groups onto several rows or columns, in and out of combat, and its Wrap groups row |
-| `Controls.lua` | The block of settings for one frame or texture, shared by the Edit Mode panel and the overview window; features add rows of their own to it |
-| `UI.lua` | The overview window (`/emp`), the addon compartment entry and the Options > AddOns page |
-| `EditMode.lua` | The panel docked to Edit Mode's settings dialog, and the bar above the Edit Mode window |
 | `EditModeWatcher.lua` | Settings following Edit Mode's layouts, Save and Revert; enabling Save and Revert for our changes; telling the rest of the addon when Edit Mode opens and closes |
+
+**`UI/`**, the UI kit: what every window is built from.
+
+| File | What it does |
+| --- | --- |
+| `Widgets.lua` | Labels, buttons, rows, dropdowns, sliders and borders that look like Edit Mode's own |
+| `Picker.lua` | The picker: outlines what's under the cursor, the mouse wheel steps through what's stacked there |
+
+**`FrameSettings/`**: the settings block, shared by the Edit Mode panel and the overview.
+
+| File | What it does |
+| --- | --- |
+| `FrameSettings.lua` | The block of settings for one frame or texture, and its one-line summary; features add rows of their own to it |
+
+**`EditModePanel/`**: Edit Mode Plus inside Edit Mode.
+
+| File | What it does |
+| --- | --- |
+| `EditModePanel.lua` | The panel docked to Edit Mode's settings dialog, and the bar above the Edit Mode window |
+
+**`Overview/`**: the overview window.
+
+| File | What it does |
+| --- | --- |
+| `Overview.lua` | The overview window (`/emp`), the addon compartment entry and the Options > AddOns page |
+
+**`RaidGroups/`**: raid group wrapping.
+
+| File | What it does |
+| --- | --- |
+| `RaidGroups.lua` | Wrapping raid groups onto several rows or columns, in and out of combat, and its Wrap groups row |
 
 Saved data, for the whole account (`EditModePlusDB`):
 

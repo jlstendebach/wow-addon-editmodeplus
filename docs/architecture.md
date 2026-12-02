@@ -34,7 +34,7 @@ The fix is the playbook's: modules with sealed insides and
 small public interfaces, news sent as named events, and tests that check
 the rules.
 
-## Today
+## Before the refactor
 
 ```
  UI.lua  <---->  EditMode.lua          (a loop)
@@ -46,8 +46,9 @@ the rules.
           Core.lua  (saved data, applying, hooks, paths, the broadcast)
 ```
 
-Every file takes `EditModePlus` from `ns`, and `Core.lua` also makes it a
-global.
+Every file took `EditModePlus` from `ns`, and `Core.lua` also made it a
+global. The order of work below took it to the layers and modules that
+follow.
 
 ## Layers
 
@@ -107,22 +108,35 @@ global.
 
 ## Modules
 
-The target, reached by the order of work below.
-
 | Module | Folder and files | Owns saved data | Listens to |
 |---|---|---|---|
-| **Core** | `Core/`: Core, Events, Settings, Frames, Paths, EditModeWatcher | `profiles`, `debug`, `version` (Settings) | none; sends the events below |
+| **Core** | `Core/`: Core, Events, Paths, Settings, Frames, EditModeWatcher | `profiles`, `debug`, `version` (all in Settings) | its own: Frames applies `SettingsChanged`; the watcher enables Save on `SettingsChanged`, `SettingsApplied` |
 | **UI kit** | `UI/`: Widgets, Picker | none | none |
 | **Frame settings** | `FrameSettings/`: FrameSettings | none | none |
-| **Edit Mode panel** | `EditModePanel/`: EditModePanel | none | Edit Mode and settings events |
-| **Overview** | `Overview/`: Overview | none | settings events |
-| **Raid groups** | `RaidGroups/`: RaidGroups | none (its `groupsPerLine` lives in Settings' entries) | settings events |
+| **Edit Mode panel** | `EditModePanel/`: EditModePanel | none | `EditModeEntered`, `EditModeExited`, `SettingsChanged`, `SettingsApplied` |
+| **Overview** | `Overview/`: Overview | none | `SettingsChanged`, `SettingsApplied` |
+| **Raid groups** | `RaidGroups/`: RaidGroups | none (its `groupsPerLine` is a field of Settings' entries, added with `Settings.AddField`) | `SettingsChanged`, `SettingsApplied` |
 
 ## Public APIs
 
 What each module offers the others: the only names another module may use.
-Filled in by the refactor's steps; the test reads this list once the rules
-test lands.
+The test reads this list: a call into another module that isn't on it
+fails, and so does a name here that its module doesn't define. Add a name
+when another module needs it, after checking it belongs in the API (a
+question about the module's data, or an action on it) rather than reaching
+into how the module works.
+
+- **Core**: `EditModePlus.GHOST_ALPHA`, `EditModePlus.L`, `EditModePlus.LAYERS`, `EditModePlus.MAX_LEVEL`, `EditModePlus.MAX_SUBLEVEL`, `EditModePlus.MIN_LEVEL`, `EditModePlus.MIN_SUBLEVEL`, `EditModePlus.Print`, `EditModePlus.Readable`, `EditModePlus.SafeCall`, `EditModePlus.STRATA`, `EditModePlus.VERSION`, `EditModeWatcher.LayoutName`, `Events.Listen`, `Events.Send`, `Events.Unlisten`, `Frames.Describe`, `Frames.GetStatus`, `Paths.GetParentOf`, `Paths.GetPath`, `Paths.Resolve`, `Settings.AddField`, `Settings.Clear`, `Settings.ClearAll`, `Settings.GetEntry`, `Settings.GetSortedPaths`, `Settings.HasUnsavedChanges`, `Settings.IsEditMode`, `Settings.Set`, `Settings.ToggleDebug`
+- **UI kit**: `Picker.ClearHighlight`, `Picker.Flash`, `Picker.Highlight`, `Picker.RefreshHighlight`, `Picker.Start`, `Picker.Stop`, `Widgets.Border`, `Widgets.Button`, `Widgets.Clamp`, `Widgets.Dropdown`, `Widgets.Label`, `Widgets.ROW_HEIGHT`, `Widgets.Row`, `Widgets.Slider`, `Widgets.Solid`
+- **Frame settings**: `FrameSettings.AddRow`, `FrameSettings.Create`, `FrameSettings.Summary`, `FrameSettings.WIDTH`
+- **Overview**: `Overview.Toggle`
+- **Edit Mode panel**: none
+- **Raid groups**: none
+
+`EditModePlus.X` is a name on the addon's own table rather than a module
+table: Core's shared helpers (text, the version, chat, constants). Only
+Core puts names there, and the test checks other modules' uses of them
+against this list like any other call.
 
 ## Events
 
@@ -206,6 +220,8 @@ lands.
    `@project-version@`.
 2. **Done (2026-12-02).** `docs`: `CLAUDE.md`, the README's file list and
    saved data, `decisions.md`, this file, `ui-design.md`.
+   Then `chore`: `deploy.bat`, `update.bat` and `.gitignore` made the
+   template's exactly (its deploy flag named after the addon, its header).
 3. **Done (2026-12-02).** `test`: the template's test harness
    (`client()`: a fresh client per scenario, the addon's globals tracked)
    and the rules tests that pass today (the `.toc` loads every file, the
@@ -240,7 +256,9 @@ lands.
       keeps the text, the version and the helpers. Each has its own table
       (`Settings.Set`, `Frames.GetStatus`, `Paths.GetPath`), not the addon's.
       Settings sends `SettingsChanged` and Frames, listening first, applies
-      it. Raid groups registers its `groupsPerLine` field with
+      it. The overview's own `Settings` hid the game's `Settings` (the
+      Options > AddOns page) in a first try; it now names the game's
+      `GameSettings`, and a test checks the page is registered. Raid groups registers its `groupsPerLine` field with
       `Settings.AddField`, so Settings no longer names it. `/emp debug` goes
       through `Settings.ToggleDebug`. The 5-second fallback layout is
       Settings'; the re-applies after login stay Frames'.
@@ -257,7 +275,17 @@ lands.
       `Overview` (was `UI`), `EditModePanel` (was `EditMode`). Files keep
       their names until the next step. A step added while building: the
       folders step would otherwise have mixed a split into the moves.
-   8. one folder per module, and the module rules test.
+   8. **Done (2026-12-02).** One folder per module inside `EditModePlus/`
+      (`Core/`, `UI/`, `FrameSettings/`, `EditModePanel/`, `Overview/`,
+      `RaidGroups/`), the files named after their modules
+      (`Controls.lua` → `FrameSettings.lua`, `UI.lua` → `Overview.lua`,
+      `EditMode.lua` → `EditModePanel.lua`), and the README's file list
+      grouped the same way. The `.toc` keeps the load order it had. The
+      rules test (the template's): a file's module comes from its folder; calls
+      between modules go down, across only along the allowed link, and
+      only to names on the public API lists above, each of which must
+      exist. `SafeCall`, `Readable` and `VERSION` became plain names on the
+      addon's table so the test sees them.
 
 ## Test in game when the refactor is done
 
@@ -265,6 +293,10 @@ Josh tests once, after the last step, not between steps. Each step adds
 what it moved here; when something's wrong, `git bisect` over the step
 commits finds the one that broke it.
 
+- **Step 4, the realm fix:** on a character using a character layout with
+  Edit Mode Plus settings, log in (not just `/reload`): its settings apply
+  within a few seconds, and `/emp` names that layout. Nothing changes for
+  account layouts.
 - **Step 5.1, events:** restart WoW (a file was added). The addon loads with
   no Lua errors. In Edit Mode, changing a setting updates the panel at once
   (its hints, Revert Changes) and enables Save and Revert All Changes; Save,
@@ -295,18 +327,28 @@ commits finds the one that broke it.
   after a `/reload`, settings made outside Edit Mode save at once, a
   protected frame changed in combat says it waits and applies after, and
   a raid wrap set before this version still loads (its saved field).
+- **Step 5.6, test-only helpers:** nothing new in game; the addon loads with
+  no Lua errors, the picker works (wheel, click, Escape) and raid groups
+  wrap in and out of combat.
 - **Step 5.7, UI kit:** restart WoW (a file was added). The panel, the bar
   and the overview look as before: borders, labels, buttons, the dropdowns
   and the opacity slider (drag it and use its arrows), the frame level
   stepper.
-- **Step 5.6, test-only helpers:** nothing new in game; the addon loads with
-  no Lua errors, the picker works (wheel, click, Escape) and raid groups
-  wrap in and out of combat.
+- **Step 5.8, folders:** restart WoW (not `/reload`: the game reads the
+  file list at startup). The addon loads with no Lua errors; Edit Mode's
+  panel and bar, the overview, the picker and raid wrapping all work.
 
 ## Choices made along the way
 
 Defaults chosen while planning, recorded so they can be changed on purpose:
 
+- **Module tables are named for the module** (`Settings.Set`,
+  `FrameSettings.Create`), not left on the addon's table as before: the
+  split made a renaming pass anyway, and the API lists read better.
+- **The load order stayed as it was** (steps 5.4 and 5.8), apart from the
+  settings block loading before Raid groups (it registers nothing with the
+  game), so the game's events reach the modules in the same order. The
+  Edit Mode watcher loads last, where its code was.
 - **Picker is part of the UI kit**, not a feature: both windows use it, and
   it knows nothing of settings.
 - **Raid groups' setting lives in Settings' entries** (`groupsPerLine`),

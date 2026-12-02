@@ -7,15 +7,15 @@
 ## IconTexture: Interface\Icons\INV_Misc_Spyglass_03
 ## AddonCompartmentFunc: EditModePlus_OnAddonCompartmentClick
 
-Core.lua
-Events.lua
-Paths.lua
-Settings.lua
-Frames.lua
-Widgets.lua
-Picker.lua
-Controls.lua
-RaidGroups.lua
-UI.lua
-EditMode.lua
-EditModeWatcher.lua
+Core\Core.lua
+Core\Events.lua
+Core\Paths.lua
+Core\Settings.lua
+Core\Frames.lua
+UI\Widgets.lua
+UI\Picker.lua
+FrameSettings\FrameSettings.lua
+RaidGroups\RaidGroups.lua
+Overview\Overview.lua
+EditModePanel\EditModePanel.lua
+Core\EditModeWatcher.lua

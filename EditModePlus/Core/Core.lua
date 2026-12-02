@@ -111,18 +111,18 @@ EditModePlus.STRATA = {
     "FULLSCREEN", "FULLSCREEN_DIALOG", "TOOLTIP",
 }
 EditModePlus.LAYERS = { "BACKGROUND", "BORDER", "ARTWORK", "OVERLAY", "HIGHLIGHT" }
-EditModePlus.MIN_LEVEL, EditModePlus.MAX_LEVEL = 0, 10000
-EditModePlus.MIN_SUBLEVEL, EditModePlus.MAX_SUBLEVEL = -8, 7
+EditModePlus.MIN_LEVEL = 0
+EditModePlus.MAX_LEVEL = 10000
+EditModePlus.MIN_SUBLEVEL = -8
+EditModePlus.MAX_SUBLEVEL = 7
 -- How visible a "Hidden" object is while Edit Mode is open, so it can still
 -- be found and selected.
 EditModePlus.GHOST_ALPHA = 0.3
 
 -- The version comes from the .toc so it only lives in one place.
-do
-    local getMetadata = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
-    local ok, version = pcall(getMetadata, ADDON_NAME, "Version")
-    EditModePlus.VERSION = ok and type(version) == "string" and version or nil
-end
+local getMetadata = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+local okVersion, version = pcall(getMetadata, ADDON_NAME, "Version")
+EditModePlus.VERSION = okVersion and type(version) == "string" and version or nil
 
 ---------------------------------------------------------------------------
 -- Utilities
@@ -139,14 +139,14 @@ end
 
 -- Midnight-era clients can return "secret" values that addons may display but
 -- not compare. Treat those as unknown.
-local function Readable(v)
+function EditModePlus.Readable(v)
     if issecretvalue and issecretvalue(v) then return nil end
     return v
 end
-EditModePlus.Readable = Readable
+local Readable = EditModePlus.Readable
 
 -- Calls obj:method(...) without ever raising; returns up to two readable values.
-local function SafeCall(obj, method, ...)
+function EditModePlus.SafeCall(obj, method, ...)
     if type(obj) ~= "table" then return nil end
     local fn = obj[method]
     if type(fn) ~= "function" then return nil end
@@ -154,4 +154,3 @@ local function SafeCall(obj, method, ...)
     if not ok then return nil end
     return Readable(a), Readable(b)
 end
-EditModePlus.SafeCall = SafeCall
