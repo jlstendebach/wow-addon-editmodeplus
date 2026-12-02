@@ -70,7 +70,7 @@ def client(before_load="", track_globals=False):
 
 # --- Loading -------------------------------------------------------------------
 run, ev = client()
-check("files loaded in toc order", FILES == ["Core.lua", "Events.lua", "Paths.lua", "Settings.lua", "Frames.lua", "Picker.lua", "Controls.lua", "RaidGroups.lua", "UI.lua", "EditMode.lua", "EditModeWatcher.lua"])
+check("files loaded in toc order", FILES == ["Core.lua", "Events.lua", "Paths.lua", "Settings.lua", "Frames.lua", "Widgets.lua", "Picker.lua", "Controls.lua", "RaidGroups.lua", "UI.lua", "EditMode.lua", "EditModeWatcher.lua"])
 on_disk = sorted(f.relative_to(ADDON).as_posix() for f in ADDON.rglob("*.lua"))
 check("the .toc loads every file in the addon's folder, and only those", on_disk == sorted(FILES))
 # The README's file list has every file, and only those.
@@ -195,7 +195,7 @@ check("edit mode flag", ev("EditModePlus.Settings.IsEditMode()"))
 check("toolbar shown", ev("EditModePlusToolbar:IsShown()"))
 run('EditModeManagerFrame:SelectSystemFrame(MultiBarBottomLeft)')
 check("panel docks to Blizzard's dialog", ev("EditModePlusPanel:IsShown()"))
-check("panel targets the selected system", ev("EditModePlus.EditMode._test.Target()") == "MultiBarBottomLeft")
+check("panel targets the selected system", ev("EditModePlus.EditModePanel._test.Target()") == "MultiBarBottomLeft")
 check("toolbar above the Edit Mode window when it fits", ev("(EditModePlusToolbar:GetPoint(1))") == "BOTTOM"
       and ev("select(2, EditModePlusToolbar:GetPoint(1)) == EditModeManagerFrame"))
 run('EditModeManagerFrame.__rect = { 728, 360, 465, 700 }; EditModeManagerFrame:GetScript("OnDragStop")(EditModeManagerFrame)')
@@ -458,8 +458,8 @@ check("done callback", ev("__done") == True)
 run, ev = client()
 run('EditModeManagerFrame:EnterEditMode()')
 run('EditModeManagerFrame:SelectSystemFrame(MultiBarBottomLeft)')
-run('EditModePlus.EditMode.ShowFree("Minimap")')
-check("free panel shown", ev("EditModePlusPanel:IsShown()") and ev("EditModePlus.EditMode._test.Target()") == "Minimap")
+run('EditModePlus.EditModePanel.ShowFree("Minimap")')
+check("free panel shown", ev("EditModePlusPanel:IsShown()") and ev("EditModePlus.EditModePanel._test.Target()") == "Minimap")
 check("Blizzard selection cleared", not ev("EditModeSystemSettingsDialog:IsShown()"))
 run('EditModeManagerFrame:ExitEditMode()')
 check("panel hidden on exit", not ev("EditModePlusPanel:IsShown()"))
@@ -469,9 +469,9 @@ run, ev = client()
 run('SlashCmdList.EDITMODEPLUS("")')
 check("the overview says which layout it shows", ev('(function() for _, r in ipairs({EditModePlusFrame:GetRegions()}) do if r.__text == "Layout: Josten" then return true end end end)()'))
 run('EditModePlus.Settings.Set("CompactRaidFrameContainer", "groupsPerLine", 4)')
-check("the overview lists a feature's own setting", "wrap after 4" in ev('EditModePlus.Controls.Summary("CompactRaidFrameContainer")'))
+check("the overview lists a feature's own setting", "wrap after 4" in ev('EditModePlus.FrameSettings.Summary("CompactRaidFrameContainer")'))
 run('EditModePlus.Settings.Clear("CompactRaidFrameContainer")')
-run('EditModePlus.UI:Select("MultiBarBottomLeft")')
+run('EditModePlus.Overview:Select("MultiBarBottomLeft")')
 picked = run('''
 -- Find the visibility dropdown of the overview's controls: first menu with "Hidden".
 local result

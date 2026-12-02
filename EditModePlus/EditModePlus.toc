@@ -12,6 +12,7 @@ Events.lua
 Paths.lua
 Settings.lua
 Frames.lua
+Widgets.lua
 Picker.lua
 Controls.lua
 RaidGroups.lua

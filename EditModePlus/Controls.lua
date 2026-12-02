@@ -1,6 +1,7 @@
--- EditModePlus controls: the block of settings for one frame or texture
+-- Frame settings: the block of settings for one frame or texture
 -- (visibility, opacity, strata/level or draw layer). Used by both the Edit Mode
 -- panel and the overview window, styled after Edit Mode's own settings rows.
+-- Features add rows of their own (AddRow).
 
 local _, ns = ...
 local EditModePlus = ns.EditModePlus
@@ -9,115 +10,19 @@ local Paths = EditModePlus.Paths
 local Settings = EditModePlus.Settings
 local Frames = EditModePlus.Frames
 local SafeCall = EditModePlus.SafeCall
+local Widgets = EditModePlus.Widgets
+local Label, Button, Dropdown, Slider = Widgets.Label, Widgets.Button, Widgets.Dropdown, Widgets.Slider
+local Clamp = Widgets.Clamp
 
-local Controls = {}
-EditModePlus.Controls = Controls
+local FrameSettings = {}
+EditModePlus.FrameSettings = FrameSettings
 
-Controls.WIDTH = 343
-local LABEL_WIDTH = 100
-local CONTROL_WIDTH = 200
-local ROW_HEIGHT = 32
+FrameSettings.WIDTH = 343
+local ROW_HEIGHT = Widgets.ROW_HEIGHT
 local DEFAULT = "default"
 
-local function Clamp(v, lo, hi)
-    return math.max(lo, math.min(hi, v))
-end
-
----------------------------------------------------------------------------
--- Widgets
----------------------------------------------------------------------------
-
-local function Label(parent, fontObject, text)
-    local fs = parent:CreateFontString(nil, "OVERLAY", fontObject or "GameFontHighlightMedium")
-    fs:SetJustifyH("LEFT")
-    fs:SetText(text or "")
-    return fs
-end
-Controls.Label = Label
-
-local function Button(parent, text, width, height)
-    local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-    b:SetSize(width, height or 22)
-    b:SetText(text)
-    return b
-end
-Controls.Button = Button
-
 local function Row(parent, labelText)
-    local row = CreateFrame("Frame", nil, parent)
-    row:SetSize(Controls.WIDTH, ROW_HEIGHT)
-    row.label = Label(row, "GameFontHighlightMedium", labelText)
-    row.label:SetWidth(LABEL_WIDTH)
-    row.label:SetPoint("LEFT")
-    return row
-end
-
--- Edit Mode style dropdown. options() returns { {value=, text=}, ... }.
-local function Dropdown(row, options, getValue, setValue)
-    local dd = CreateFrame("DropdownButton", nil, row, "WowStyle1DropdownTemplate")
-    dd:SetWidth(CONTROL_WIDTH)
-    dd:SetPoint("LEFT", row.label, "RIGHT", 5, 0)
-    if dd.SetupMenu then
-        dd:SetupMenu(function(_, root)
-            for _, opt in ipairs(options()) do
-                root:CreateRadio(opt.text,
-                    function() return getValue() == opt.value end,
-                    function() setValue(opt.value) end)
-            end
-        end)
-    end
-    function dd:Refresh()
-        if self.GenerateMenu then self:GenerateMenu() end
-    end
-    return dd
-end
-
--- Edit Mode style slider; falls back to - value + steppers if the template
--- isn't available.
-local function Slider(row, minValue, maxValue, step, format, onChange)
-    local quiet = false
-    local ok, s = pcall(CreateFrame, "Frame", nil, row, "MinimalSliderWithSteppersTemplate")
-    local Mixin = MinimalSliderWithSteppersMixin
-    if ok and s and type(s.Init) == "function" and Mixin and Mixin.Event and Mixin.Label then
-        s:SetSize(CONTROL_WIDTH, ROW_HEIGHT)
-        s:SetPoint("LEFT", row.label, "RIGHT", 5, 0)
-        local formatters = {}
-        if CreateMinimalSliderFormatter then
-            formatters[Mixin.Label.Right] = CreateMinimalSliderFormatter(Mixin.Label.Right, format)
-        end
-        s:Init(minValue, minValue, maxValue, (maxValue - minValue) / step, formatters)
-        s:RegisterCallback(Mixin.Event.OnValueChanged, function(_, value)
-            if not quiet then onChange(math.floor(value / step + 0.5) * step) end
-        end, s)
-        function s:SetValueQuiet(value)
-            quiet = true
-            self:SetValue(value)
-            quiet = false
-        end
-        return s
-    end
-
-    local f = CreateFrame("Frame", nil, row)
-    f:SetSize(CONTROL_WIDTH, ROW_HEIGHT)
-    f:SetPoint("LEFT", row.label, "RIGHT", 5, 0)
-    local value = minValue
-    local text = Label(f, "GameFontHighlight")
-    text:SetPoint("CENTER")
-    local minus = Button(f, "-", 26)
-    minus:SetPoint("LEFT")
-    local plus = Button(f, "+", 26)
-    plus:SetPoint("RIGHT")
-    local function bump(sign)
-        local amount = IsShiftKeyDown() and step * 5 or step
-        onChange(Clamp(value + sign * amount, minValue, maxValue))
-    end
-    minus:SetScript("OnClick", function() bump(-1) end)
-    plus:SetScript("OnClick", function() bump(1) end)
-    function f:SetValueQuiet(v)
-        value = v
-        text:SetText(format(v))
-    end
-    return f
+    return Widgets.Row(parent, labelText, FrameSettings.WIDTH)
 end
 
 ---------------------------------------------------------------------------
@@ -143,12 +48,12 @@ local function PercentText(v) return ("%d%%"):format(v) end
 --   summary(value): how the overview's list shows the setting (optional)
 local extensions = {}
 
-function Controls.AddRow(spec)
+function FrameSettings.AddRow(spec)
     extensions[#extensions + 1] = spec
 end
 
 -- One line for the overview's list: what's changed, and whether it's applied.
-function Controls.Summary(path)
+function FrameSettings.Summary(path)
     local e = Settings.GetEntry(path) or {}
     local parts = {}
     if e.visibility == "hide" then parts[#parts + 1] = L.SUMMARY_HIDDEN end
@@ -170,9 +75,9 @@ end
 
 -- onSelectPath(path) is called when the block asks to edit another object
 -- (its parent frame).
-function Controls.Create(parent, onSelectPath)
+function FrameSettings.Create(parent, onSelectPath)
     local c = CreateFrame("Frame", nil, parent)
-    c:SetSize(Controls.WIDTH, 1)
+    c:SetSize(FrameSettings.WIDTH, 1)
     local path
 
     local function Entry() return path and Settings.GetEntry(path) or {} end
@@ -260,7 +165,7 @@ function Controls.Create(parent, onSelectPath)
     end)
 
     local hint = Label(c, "GameFontHighlightSmall")
-    hint:SetWidth(Controls.WIDTH)
+    hint:SetWidth(FrameSettings.WIDTH)
     hint:SetTextColor(0.65, 0.65, 0.65)
 
     local parentButton = Button(c, L.EDIT_PARENT, 170)

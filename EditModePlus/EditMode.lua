@@ -13,13 +13,14 @@ local L = EditModePlus.L
 local Paths = EditModePlus.Paths
 local Settings = EditModePlus.Settings
 local SafeCall = EditModePlus.SafeCall
-local Controls = EditModePlus.Controls
+local Widgets = EditModePlus.Widgets
+local FrameSettings = EditModePlus.FrameSettings
 
-local EM = {}
-EditModePlus.EditMode = EM
+local EditModePanel = {}
+EditModePlus.EditModePanel = EditModePanel
 
 local PAD = 20
-local PANEL_WIDTH = Controls.WIDTH + PAD * 2
+local PANEL_WIDTH = FrameSettings.WIDTH + PAD * 2
 local HEADER_HEIGHT = 50
 local FOOTER_HEIGHT = 46
 
@@ -39,23 +40,12 @@ panel:SetClampedToScreen(true)
 panel:EnableMouse(true)
 panel:Hide()
 
--- Same border and background as Edit Mode's own dialogs.
-local function AddBorder(frame)
-    local ok, border = pcall(CreateFrame, "Frame", nil, frame, "DialogBorderTranslucentTemplate")
-    if ok and border then
-        border:SetAllPoints()
-    else
-        local bg = frame:CreateTexture(nil, "BACKGROUND")
-        bg:SetAllPoints()
-        bg:SetColorTexture(0.05, 0.05, 0.07, 0.9)
-    end
-end
-AddBorder(panel)
+Widgets.Border(panel)
 
-local title = Controls.Label(panel, "GameFontNormalLarge", L.ADDON_NAME)
+local title = Widgets.Label(panel, "GameFontNormalLarge", L.ADDON_NAME)
 title:SetPoint("TOP", 0, -15)
 
-local subtitle = Controls.Label(panel, "GameFontDisableSmall", "")
+local subtitle = Widgets.Label(panel, "GameFontDisableSmall", "")
 subtitle:SetPoint("TOP", title, "BOTTOM", 0, -4)
 subtitle:SetWidth(PANEL_WIDTH - PAD * 2)
 subtitle:SetJustifyH("CENTER")
@@ -63,16 +53,16 @@ subtitle:SetWordWrap(false)
 
 local closeButton = CreateFrame("Button", nil, panel, "UIPanelCloseButton")
 closeButton:SetPoint("TOPRIGHT", 0, 0)
-closeButton:SetScript("OnClick", function() EM.HidePanel() end)
+closeButton:SetScript("OnClick", function() EditModePanel.HidePanel() end)
 
-local controls -- created below (needs EM.ShowFree)
+local controls -- created below (needs EditModePanel.ShowFree)
 
-local message = Controls.Label(panel, "GameFontHighlight", "")
+local message = Widgets.Label(panel, "GameFontHighlight", "")
 message:SetPoint("TOP", 0, -HEADER_HEIGHT - 6)
 message:SetWidth(PANEL_WIDTH - PAD * 2)
 message:SetJustifyH("CENTER")
 
-local resetButton = Controls.Button(panel, L.RESET_TO_DEFAULT, 200)
+local resetButton = Widgets.Button(panel, L.RESET_TO_DEFAULT, 200)
 resetButton:SetPoint("BOTTOM", 0, 16)
 resetButton:SetScript("OnClick", function()
     local path = controls and controls:GetTarget()
@@ -168,7 +158,7 @@ local function SetPanelTarget(path, displayName)
 end
 
 -- Follows Blizzard's settings dialog for a selected Edit Mode system.
-function EM.ShowDocked(systemFrame)
+function EditModePanel.ShowDocked(systemFrame)
     mode = "docked"
     EditModePlus.Picker:ClearHighlight()
     local name = SafeCall(systemFrame, "GetSystemName") or SafeCall(systemFrame, "GetDebugName")
@@ -176,7 +166,7 @@ function EM.ShowDocked(systemFrame)
 end
 
 -- Shows the panel on its own for something picked with "Pick any frame".
-function EM.ShowFree(path)
+function EditModePanel.ShowFree(path)
     if EditModeManagerFrame and EditModeSystemSettingsDialog and EditModeSystemSettingsDialog:IsShown() then
         -- Deselect Blizzard's system; this is Edit Mode's own entry point for it.
         pcall(EditModeManagerFrame.ClearSelectedSystem, EditModeManagerFrame)
@@ -187,13 +177,13 @@ function EM.ShowFree(path)
 end
 
 
-function EM.HidePanel()
+function EditModePanel.HidePanel()
     panel:Hide()
     EditModePlus.Picker:ClearHighlight()
     mode = nil
 end
 
-controls = Controls.Create(panel, function(path) EM.ShowFree(path) end)
+controls = FrameSettings.Create(panel, function(path) EditModePanel.ShowFree(path) end)
 controls:SetPoint("TOP", 0, -HEADER_HEIGHT)
 
 ---------------------------------------------------------------------------
@@ -208,24 +198,24 @@ toolbar:SetFrameLevel(210)
 toolbar:EnableMouse(true)
 toolbar:Hide()
 
-AddBorder(toolbar)
+Widgets.Border(toolbar)
 
-local toolbarLabel = Controls.Label(toolbar, "GameFontNormal", L.ADDON_NAME)
+local toolbarLabel = Widgets.Label(toolbar, "GameFontNormal", L.ADDON_NAME)
 toolbarLabel:SetPoint("LEFT", 16, 0)
 
-local overviewButton = Controls.Button(toolbar, L.ALL_CHANGES, 100)
+local overviewButton = Widgets.Button(toolbar, L.ALL_CHANGES, 100)
 overviewButton:SetPoint("RIGHT", -14, 0)
 overviewButton:SetScript("OnClick", function()
-    if EditModePlus.UI then EditModePlus.UI:Toggle() end
+    EditModePlus.Overview:Toggle()
 end)
 
-local pickButton = Controls.Button(toolbar, L.PICK_ANY_FRAME, 120)
+local pickButton = Widgets.Button(toolbar, L.PICK_ANY_FRAME, 120)
 pickButton:SetPoint("RIGHT", overviewButton, "LEFT", -6, 0)
 pickButton:SetScript("OnClick", function()
     local wasShown = panel:IsShown()
     panel:Hide()
     EditModePlus.Picker:Start(
-        function(path) EM.ShowFree(path) end,
+        function(path) EditModePanel.ShowFree(path) end,
         function()
             -- Cancelled: bring back whatever was showing.
             if not panel:IsShown() and wasShown and mode then panel:Show() end
@@ -255,7 +245,7 @@ end
 
 local function OnExit()
     toolbar:Hide()
-    EM.HidePanel()
+    EditModePanel.HidePanel()
     EditModePlus.Picker:Stop()
 end
 
@@ -272,10 +262,10 @@ local function Init()
 
     -- Selection
     if type(dialog.AttachToSystemFrame) == "function" then
-        hooksecurefunc(dialog, "AttachToSystemFrame", function(_, systemFrame) EM.ShowDocked(systemFrame) end)
+        hooksecurefunc(dialog, "AttachToSystemFrame", function(_, systemFrame) EditModePanel.ShowDocked(systemFrame) end)
     end
     dialog:HookScript("OnHide", function()
-        if mode == "docked" then EM.HidePanel() end
+        if mode == "docked" then EditModePanel.HidePanel() end
     end)
     dialog:HookScript("OnSizeChanged", function()
         if mode == "docked" and panel:IsShown() then Reposition() end
@@ -303,9 +293,9 @@ events:SetScript("OnEvent", function(self, event)
 end)
 
 -- For tests only (docs/architecture.md, rule 6).
-EM._test = {}
+EditModePanel._test = {}
 
 -- What the panel shows settings for, while it's shown.
-function EM._test.Target()
+function EditModePanel._test.Target()
     return panel:IsShown() and controls:GetTarget() or nil
 end

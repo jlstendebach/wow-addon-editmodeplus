@@ -250,7 +250,14 @@ lands.
       The panel's and bar's frames, which nothing used, are no longer on
       its table. A test checks the addon never uses a `_test` helper and
       that every one is used by a test.
-   7. one folder per module, and the module rules test.
+   7. **Done (2026-12-02).** The UI kit split out of the settings block
+      (`Widgets.lua`: labels, buttons, rows, dropdowns, sliders, and the
+      Edit Mode border both windows had a copy of), and the modules' tables
+      named after what they are: `FrameSettings` (was `Controls`),
+      `Overview` (was `UI`), `EditModePanel` (was `EditMode`). Files keep
+      their names until the next step. A step added while building: the
+      folders step would otherwise have mixed a split into the moves.
+   8. one folder per module, and the module rules test.
 
 ## Test in game when the refactor is done
 
@@ -288,6 +295,10 @@ commits finds the one that broke it.
   after a `/reload`, settings made outside Edit Mode save at once, a
   protected frame changed in combat says it waits and applies after, and
   a raid wrap set before this version still loads (its saved field).
+- **Step 5.7, UI kit:** restart WoW (a file was added). The panel, the bar
+  and the overview look as before: borders, labels, buttons, the dropdowns
+  and the opacity slider (drag it and use its arrows), the frame level
+  stepper.
 - **Step 5.6, test-only helpers:** nothing new in game; the addon loads with
   no Lua errors, the picker works (wheel, click, Escape) and raid groups
   wrap in and out of combat.

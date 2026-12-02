@@ -353,7 +353,7 @@ if type(FlowContainer_DoLayout) == "function" then
 end
 
 -- The Wrap groups row in the settings block, for the raid frame container.
-EditModePlus.Controls.AddRow({
+EditModePlus.FrameSettings.AddRow({
     label = L.WRAP_GROUPS,
     field = RaidGroups.FIELD,
     offText = L.OFF,
