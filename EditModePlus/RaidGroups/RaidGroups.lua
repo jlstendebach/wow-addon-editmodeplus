@@ -16,6 +16,8 @@
 
 local _, ns = ...
 local EditModePlus = ns.EditModePlus
+local L = EditModePlus.L
+local Settings = EditModePlus.Settings
 local SafeCall = EditModePlus.SafeCall
 
 local RaidGroups = {}
@@ -23,6 +25,7 @@ EditModePlus.RaidGroups = RaidGroups
 
 RaidGroups.PATH = "CompactRaidFrameContainer"
 RaidGroups.FIELD = "groupsPerLine"
+Settings.AddField(RaidGroups.FIELD)
 RaidGroups.MAX_GROUPS = 8
 
 local driver              -- secure frame that re-wraps groups in combat (below)
@@ -36,7 +39,7 @@ end
 
 -- Groups per line, or nil for Blizzard's single line.
 function RaidGroups.GetPerLine()
-    local e = EditModePlus.GetEntry(RaidGroups.PATH)
+    local e = Settings.GetEntry(RaidGroups.PATH)
     return e and e[RaidGroups.FIELD]
 end
 
@@ -167,7 +170,6 @@ pcall(function()
     RegisterStateDriver(frame, "visibility", "show")
     driver = frame
 end)
-RaidGroups.driver = driver
 
 local driverRefs = {}     -- frame ref label -> frame already given to the driver
 local driverAttrs = {}    -- attribute -> last value given to the driver
@@ -350,7 +352,35 @@ if type(FlowContainer_DoLayout) == "function" then
     hooksecurefunc("FlowContainer_DoLayout", OnBlizzardLayout)
 end
 
-EditModePlus.RegisterListener(RaidGroups.Apply)
+-- The Wrap groups row in the settings block, for the raid frame container.
+EditModePlus.FrameSettings.AddRow({
+    label = L.WRAP_GROUPS,
+    field = RaidGroups.FIELD,
+    offText = L.OFF,
+    options = function()
+        local opts = {}
+        for n = 1, RaidGroups.MAX_GROUPS - 1 do
+            opts[#opts + 1] = { value = n, text = n == 1 and L.WRAP_AFTER_ONE or L.WRAP_AFTER:format(n) }
+        end
+        return opts
+    end,
+    appliesTo = RaidGroups.IsContainer,
+    notes = function(e)
+        local perLine = e[RaidGroups.FIELD]
+        if not RaidGroups.UsesSeparateGroups() then
+            return { L.HINT_WRAP_NEEDS_GROUPS }
+        elseif RaidGroups.IsPending() then
+            return { L.HINT_WRAP_PENDING }
+        elseif perLine then
+            local hint = RaidGroups.WrapsIntoColumns() and L.HINT_WRAP_COLUMN or L.HINT_WRAP_ROW
+            return { hint:format(perLine + 1) }
+        end
+    end,
+    summary = function(perLine) return L.SUMMARY_WRAP:format(perLine) end,
+})
+
+EditModePlus.Events.Listen("SettingsChanged", RaidGroups.Apply)
+EditModePlus.Events.Listen("SettingsApplied", RaidGroups.Apply)
 
 local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_LOGIN")
@@ -359,6 +389,13 @@ events:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_LOGIN" or pending then
         local wasPending = pending
         RaidGroups.Apply()
-        if wasPending then EditModePlus.Notify() end
+        if wasPending then EditModePlus.Events.Send("SettingsApplied") end
     end
 end)
+
+-- For tests only (docs/architecture.md, rule 6).
+RaidGroups._test = {}
+
+function RaidGroups._test.Driver()
+    return driver
+end

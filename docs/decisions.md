@@ -1,0 +1,158 @@
+# Decisions
+
+Why Edit Mode Plus works the way it does: each choice with its date, who made
+it and the reason, including ideas tried and dropped, and bugs with what
+really caused them. `README.md` says what each feature does; this says why.
+Read the part you're about to change first, so a rejected idea isn't tried
+again by accident. Add to it as decisions are made.
+
+## Name and shape
+
+- **First a window of its own, then Edit Mode** (2026-11-05, Josh). It began as
+  "Stagehand": a window listing frames to show, hide and re-order (the
+  gryphons behind the action bars). Josh's mockup ("open Edit Mode, click a
+  frame, edit strata, visibility, transparency") moved it into Edit Mode,
+  and the name became **Edit Mode Plus**. The window stayed as the overview
+  (`/emp`), for changes outside Edit Mode and for listing every change.
+  Stagehand was never released, so nothing of the old name was kept.
+- **One addon folder inside the repository** (2026-11-05, Josh asked, Claude
+  chose the layout). Josh asked for
+  the code in a `src` folder; WoW loads an addon from a folder named like
+  its `.toc`, so the addon lives in `EditModePlus/` and everything for
+  development sits beside it.
+- **The version shows in game** (2026-11-05, Josh): in the overview window and on
+  the Options > AddOns page, read from the `.toc`.
+
+## Edit Mode integration
+
+- **A panel docked to Blizzard's dialog, not rows inside it** (2026-11-05,
+  Claude).
+  Adding rows to `EditModeSystemSettingsDialog` means writing into
+  Blizzard's frames, which taints Edit Mode and, through it, the action
+  bars. Our own panel, attached below the dialog (above it when there's no
+  room), looks like part of it and touches nothing of Blizzard's.
+- **Docked a frame later** (2026-11-05, 1.1.0, Claude). Blizzard moves its dialog
+  into place in the same call that selects a system, and a position can't
+  be measured until the next frame, so the panel sometimes docked to where
+  the dialog had been (Josh saw it over the Loot Window's dialog). It's
+  placed at once, then again a frame later.
+- **Changes follow Edit Mode's Save and Revert** (2026-11-05, Claude). While Edit
+  Mode is open, changes go to a staged copy that previews live. Save keeps
+  them, Revert All Changes drops them, and closing with unsaved changes
+  asks (Blizzard has already reverted its own by then). The dialog's
+  Revert Changes button reverts our changes to that system too.
+- **Save and Revert enabled for our changes** (2026-11-05, Claude). Blizzard only
+  enables them for its own changes, so with only ours there'd be no way to
+  save. Calling `SetEnabled` on its buttons is a widget method, which
+  taints nothing; clicking them runs Blizzard's own handlers, which we hook.
+- **One set of settings per Edit Mode layout** (2026-11-05, Claude). New and copied
+  layouts start from their source's settings (including unsaved ones);
+  renaming and deleting carry them along. Character layouts are keyed by
+  character and realm, as each character has its own. Presets can't be
+  saved, as in Edit Mode. If Edit Mode never reports a layout, one
+  `default` set is used after 5 seconds.
+- **A character layout waits for the realm's name** (2026-12-02, Claude).
+  Found reading the code, not seen here: Vendor Profit saw `GetRealmName()`
+  return "" for the first moments after login (`forever-notes.md`). If
+  that happened when the layout was first read, the layout was keyed
+  without its realm, so its settings weren't found and new ones were saved
+  under the wrong key. Now the key isn't known until the realm is: the
+  layout is asked again each second for up to 30 seconds, and after each
+  loading screen.
+- **Hidden things stay visible at 30% in Edit Mode** (2026-11-05, Claude), or there
+  would be no way to find and select them again.
+- **Opacity multiplies Blizzard's** (2026-11-05, Claude) where a system has its own
+  opacity setting, so the two don't fight.
+- **A picker for what Edit Mode can't select** (2026-11-05, Claude): textures (the
+  gryphons' art), minimap buttons, other addons' frames. The mouse wheel
+  steps through everything stacked under the cursor, smallest first.
+- **Objects are saved by path** (2026-11-05, Claude): a global name plus parentKey
+  steps, which survive reloads; table addresses don't.
+- **Strata, not frame level, for the gryphons** (2026-11-05, Claude). In Forever
+  they're Edit Mode systems at frame level 100, above the action bars at
+  50. Blizzard places some action button effects relative to the gryphons'
+  level, so lowering it misplaces them; a lower strata puts the bars on top
+  without that.
+
+## Hiding
+
+- **Hidden in place, never reparented** (2026-11-30, 1.2.2, Josh found the
+  bug and set the rule). Hiding first
+  moved the object under a hidden frame of ours. Hiding Status Bar 2
+  (`SecondaryStatusTrackingBarContainer`) then broke Edit Mode: Blizzard's
+  code calls methods on `self:GetParent()`, which was now our frame, and the
+  error stopped Edit Mode's own code. Now the object is hidden with the
+  widget's built-in `Hide`, taken from its metatable, since Edit Mode
+  systems replace `Hide` and `SetShown` with Lua versions that also break
+  snapped frames apart. Hooks hide it again when Blizzard shows it, and
+  remember whether Blizzard wants it shown for when it's unhidden. A test
+  reproduces the old error.
+- **Protected frames go to 0 opacity in combat** (2026-11-30, 1.2.2,
+  Claude): they
+  can't be hidden then, and `SetAlpha` is allowed. They're hidden properly
+  when combat ends.
+
+## Raid frames
+
+- **Wrap groups by re-anchoring after Blizzard's layout** (2026-11-29,
+  1.2.0, Josh asked, Claude chose how). Josh wanted groups 1-4 in one row and 5-8 below. The raid
+  container is a `FlowContainer` that gives every group its own line and
+  can't wrap lines, and no setting of Blizzard's changes that. So Blizzard
+  lays out as usual and, after each `FlowContainer_DoLayout`, the groups past
+  the chosen number are moved to the next row (or column, with horizontal
+  groups). Blizzard's settings aren't touched. It needs a Separate Groups
+  display type. (The commit for this, `0419dd3`, has a message meant for
+  Vendor Profit by mistake.)
+- **A secure driver keeps them wrapped in combat** (2026-11-29, 1.2.1,
+  Claude).
+  Josh saw the groups revert when the raid changed, then wrap again later:
+  group frames hold secure unit buttons, so they can't be moved in combat
+  and the wrap waited for combat to end. A secure handler snippet can move
+  them: a `visibility` state driver on our handler re-sets its `statehidden`
+  attribute after every `GROUP_ROSTER_UPDATE` (and every 0.2s), and the
+  snippet runs on each. Restricted code can only anchor these frames to
+  `$parent`, so the snippet places groups at offsets it measures. Not yet
+  seen working in game.
+- **Rows line up under the tallest group** (2026-12-02, 1.2.3, Claude). Josh saw a
+  group under a group that wasn't full sit too high. Group frames are only
+  as tall as their members, and each wrapped group was anchored to the one
+  above it. Now each row starts below the tallest group of the row above.
+  Group sizes change through `frame.updateLayoutFunc`, a stored function
+  that global hooks don't see, so the groups' `OnSizeChanged` is hooked
+  instead.
+
+## Releases and workflow
+
+- **Built the playbook way** (2026-12-02, Josh). Josh asked for this addon
+  to be built like all his addons (`wow-addon-development`: `playbook.md`,
+  `forever-notes.md`, `ui-principles.md`, and `template/` for tooling), with
+  Vendor Profit as the worked example: the same deploy and release scripts,
+  workflows, docs and test rules, and the same module structure, without
+  Vendor Profit's features.
+- **Versions come from commit messages** from 1.2.3 on (2026-12-02, Josh;
+  feat: minor, anything else: patch, `!`: major). Until then Josh asked for the version
+  to be raised by hand with every change; the playbook replaced that.
+- **deploy.bat** (with an optional gitignored `deploy.local.bat` for another
+  install folder) and **update.bat** (merge main, fetch tags, deploy), the
+  template's (2026-12-02; first taken from Vendor Profit, which they match
+  apart from the names). Josh installs the addon himself; nothing writes to his
+  WoW folder but these.
+
+- **The template's test harness, this addon's own stub** (2026-12-02,
+  Josh, on Claude's advice). `tests/test.py` follows the template's: its
+  `client()` loader, a fresh client per scenario, and its rule checks at
+  the end, with this addon's tests in between. `tests/wowstub.lua` stays
+  this addon's own rather than merged into the template's, as the playbook
+  otherwise asks: its tests depend on a frame model the template's stub
+  doesn't have (sizes and anchors, protected frames that block changes in
+  combat, `Show` firing `OnShow`, Edit Mode systems' `Hide` overrides over
+  the built-in methods, Edit Mode's manager, secure handlers and state
+  drivers), and the template's tooltip, items, money and menus aren't used
+  here. Rebuilding one model into the other would cost hours and risk
+  changing what the tests prove. Pieces of the template's stub come over
+  when the addon first needs them.
+
+## Open items
+
+- **Unconfirmed in game**: the secure driver re-wrapping raid groups in
+  combat (1.2.1).

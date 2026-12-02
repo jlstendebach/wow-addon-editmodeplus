@@ -2,14 +2,20 @@
 ## Title: Edit Mode Plus
 ## Notes: Change the visibility, opacity and draw order of anything on screen, right in Edit Mode.
 ## Author: Josh
-## Version: 1.2.3
+## Version: @project-version@
 ## SavedVariables: EditModePlusDB
 ## IconTexture: Interface\Icons\INV_Misc_Spyglass_03
 ## AddonCompartmentFunc: EditModePlus_OnAddonCompartmentClick
 
-Core.lua
-Picker.lua
-RaidGroups.lua
-Controls.lua
-UI.lua
-EditMode.lua
+Core\Core.lua
+Core\Events.lua
+Core\Paths.lua
+Core\Settings.lua
+Core\Frames.lua
+UI\Widgets.lua
+UI\Picker.lua
+FrameSettings\FrameSettings.lua
+RaidGroups\RaidGroups.lua
+Overview\Overview.lua
+EditModePanel\EditModePanel.lua
+Core\EditModeWatcher.lua
