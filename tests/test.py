@@ -50,6 +50,7 @@ check("files loaded in toc order", FILES == ["Core.lua", "Picker.lua", "RaidGrou
 check("profile is the active account layout", ev("EditModePlus.GetProfileKey()") == "account:Josten")
 
 check("version read from the .toc", ev("EditModePlus.VERSION") == TOC_VERSION)
+check("the .toc keeps the placeholder; releases and deploys stamp the real version", TOC_VERSION == "@project-version@")
 check("version shown in the window", ev('(function() for _, r in ipairs({EditModePlusFrame:GetRegions()}) do if r.__text == "v" .. EditModePlus.VERSION then return true end end end)()'))
 
 # --- Paths -------------------------------------------------------------------

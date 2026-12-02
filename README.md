@@ -15,7 +15,7 @@ wow-addon-editmodeplus/
 
 The folder must stay named `EditModePlus` to match `EditModePlus.toc`.
 
-For development, a local `deploy.bat` (kept out of git, since its paths are machine-specific) mirrors the folder into AddOns. Run it, then `/reload` in game, or restart WoW if files were added or removed.
+For development, `deploy.bat` mirrors the folder into AddOns and stamps the version from git; it says whether to `/reload` or restart WoW. WoW installed somewhere else? A `deploy.local.bat` next to it (git ignores it) can set `ADDONS`. `update.bat` brings the branch up to date with `main` and deploys.
 
 ## Use
 
