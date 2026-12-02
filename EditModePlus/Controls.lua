@@ -4,6 +4,7 @@
 
 local _, ns = ...
 local EditModePlus = ns.EditModePlus
+local L = EditModePlus.L
 local SafeCall = EditModePlus.SafeCall
 
 local Controls = {}
@@ -121,9 +122,9 @@ end
 ---------------------------------------------------------------------------
 
 local VISIBILITY = {
-    { value = DEFAULT, text = "Default" },
-    { value = "hide", text = "Hidden" },
-    { value = "show", text = "Always shown" },
+    { value = DEFAULT, text = L.DEFAULT },
+    { value = "hide", text = L.HIDDEN },
+    { value = "show", text = L.ALWAYS_SHOWN },
 }
 
 local function PercentText(v) return ("%d%%"):format(v) end
@@ -143,24 +144,24 @@ function Controls.Create(parent, onSelectPath)
     end
 
     -- Visibility
-    local visRow = Row(c, "Visibility")
+    local visRow = Row(c, L.VISIBILITY)
     local visDropdown = Dropdown(visRow,
         function() return VISIBILITY end,
         function() return Entry().visibility or DEFAULT end,
         function(v) Set("visibility", v ~= DEFAULT and v or nil) end)
 
     -- Opacity
-    local alphaRow = Row(c, "Opacity")
+    local alphaRow = Row(c, L.OPACITY)
     local alphaSlider = Slider(alphaRow, 0, 100, 5, PercentText, function(v)
         local alpha = v / 100
         Set("alpha", alpha < 1 and alpha or nil)
     end)
 
     -- Strata (frames)
-    local strataRow = Row(c, "Strata")
+    local strataRow = Row(c, L.STRATA)
     local strataDropdown = Dropdown(strataRow,
         function()
-            local opts = { { value = DEFAULT, text = ("Default (%s)"):format(Live().strata or "?") } }
+            local opts = { { value = DEFAULT, text = L.DEFAULT_IS:format(Live().strata or "?") } }
             for _, s in ipairs(EditModePlus.STRATA) do opts[#opts + 1] = { value = s, text = s } end
             return opts
         end,
@@ -168,7 +169,7 @@ function Controls.Create(parent, onSelectPath)
         function(v) Set("strata", v ~= DEFAULT and v or nil) end)
 
     -- Frame level (frames)
-    local levelRow = Row(c, "Frame level")
+    local levelRow = Row(c, L.FRAME_LEVEL)
     local levelMinus = Button(levelRow, "-", 26)
     levelMinus:SetPoint("LEFT", levelRow.label, "RIGHT", 5, 0)
     local levelBox = CreateFrame("EditBox", nil, levelRow, "InputBoxTemplate")
@@ -178,7 +179,7 @@ function Controls.Create(parent, onSelectPath)
     levelBox:SetPoint("LEFT", levelMinus, "RIGHT", 10, 0)
     local levelPlus = Button(levelRow, "+", 26)
     levelPlus:SetPoint("LEFT", levelBox, "RIGHT", 6, 0)
-    local levelReset = Button(levelRow, "Default", 70)
+    local levelReset = Button(levelRow, L.DEFAULT, 70)
     levelReset:SetPoint("LEFT", levelPlus, "RIGHT", 8, 0)
 
     local function SetLevel(v)
@@ -202,10 +203,10 @@ function Controls.Create(parent, onSelectPath)
     end)
 
     -- Draw layer (textures)
-    local layerRow = Row(c, "Draw layer")
+    local layerRow = Row(c, L.DRAW_LAYER)
     local layerDropdown = Dropdown(layerRow,
         function()
-            local opts = { { value = DEFAULT, text = ("Default (%s)"):format(Live().layer or "?") } }
+            local opts = { { value = DEFAULT, text = L.DEFAULT_IS:format(Live().layer or "?") } }
             for _, l in ipairs(EditModePlus.LAYERS) do opts[#opts + 1] = { value = l, text = l } end
             return opts
         end,
@@ -213,7 +214,7 @@ function Controls.Create(parent, onSelectPath)
         function(v) Set("layer", v ~= DEFAULT and v or nil) end)
 
     -- Sublevel (textures)
-    local sublevelRow = Row(c, "Sublevel")
+    local sublevelRow = Row(c, L.SUBLEVEL)
     local sublevelSlider = Slider(sublevelRow, EditModePlus.MIN_SUBLEVEL, EditModePlus.MAX_SUBLEVEL, 1, tostring, function(v)
         -- Back at Blizzard's own value means no override.
         Set("sublevel", v ~= Live().sublevel and v or nil)
@@ -221,12 +222,12 @@ function Controls.Create(parent, onSelectPath)
 
     -- Wrap groups (raid frames only)
     local RaidGroups = EditModePlus.RaidGroups
-    local wrapRow = Row(c, "Wrap groups")
+    local wrapRow = Row(c, L.WRAP_GROUPS)
     local wrapDropdown = Dropdown(wrapRow,
         function()
-            local opts = { { value = DEFAULT, text = "Off" } }
+            local opts = { { value = DEFAULT, text = L.OFF } }
             for n = 1, RaidGroups.MAX_GROUPS - 1 do
-                opts[#opts + 1] = { value = n, text = n == 1 and "After 1 group" or ("After %d groups"):format(n) }
+                opts[#opts + 1] = { value = n, text = n == 1 and L.WRAP_AFTER_ONE or L.WRAP_AFTER:format(n) }
             end
             return opts
         end,
@@ -237,7 +238,7 @@ function Controls.Create(parent, onSelectPath)
     hint:SetWidth(Controls.WIDTH)
     hint:SetTextColor(0.65, 0.65, 0.65)
 
-    local parentButton = Button(c, "Edit its parent frame", 170)
+    local parentButton = Button(c, L.EDIT_PARENT, 170)
     parentButton:SetScript("OnClick", function()
         local obj = Obj()
         local parentObj = obj and EditModePlus.GetParentOf(obj)
@@ -245,7 +246,7 @@ function Controls.Create(parent, onSelectPath)
         if parentPath and onSelectPath then
             onSelectPath(parentPath)
         else
-            EditModePlus.Print("Its parent frame has no stable name, so it can't be saved.")
+            EditModePlus.Print(L.PARENT_UNNAMED)
         end
     end)
 
@@ -298,36 +299,36 @@ function Controls.Create(parent, onSelectPath)
                 if e.level then levelBox:SetTextColor(1, 1, 1) else levelBox:SetTextColor(0.6, 0.6, 0.6) end
             end
             levelReset:SetEnabled(e.level ~= nil)
-            notes[#notes + 1] = "Strata decides what draws on top. Frame level only orders frames within the same strata."
+            notes[#notes + 1] = L.HINT_STRATA
             if isRaid then
                 wrapDropdown:Refresh()
                 local perLine = e[RaidGroups.FIELD]
                 if not RaidGroups.UsesSeparateGroups() then
-                    notes[#notes + 1] = "|cffffd100Wrap groups only applies when Groups is set to a Separate Groups option.|r"
+                    notes[#notes + 1] = L.HINT_WRAP_NEEDS_GROUPS
                 elseif RaidGroups.IsPending() then
-                    notes[#notes + 1] = "|cffffd100The raid changed during combat. Groups wrap again when combat ends.|r"
+                    notes[#notes + 1] = L.HINT_WRAP_PENDING
                 elseif perLine then
-                    local line = RaidGroups.WrapsIntoColumns() and "column" or "row"
-                    notes[#notes + 1] = ("Groups %d and up start a new %s."):format(perLine + 1, line)
+                    local hint = RaidGroups.WrapsIntoColumns() and L.HINT_WRAP_COLUMN or L.HINT_WRAP_ROW
+                    notes[#notes + 1] = hint:format(perLine + 1)
                 end
             end
         else
             layerDropdown:Refresh()
             sublevelSlider:SetValueQuiet(e.sublevel or live.sublevel or 0)
-            notes[#notes + 1] = "Draw layer only orders this texture within its own frame. To move it behind other frames, edit its parent frame's strata."
+            notes[#notes + 1] = L.HINT_LAYER
         end
         if EditModePlus.IsEditMode() then
             local floor = math.floor(EditModePlus.GHOST_ALPHA * 100 + 0.5)
             if e.visibility == "hide" then
-                notes[#notes + 1] = ("|cffffd100Hidden. Shown at %d%% while Edit Mode is open so you can find it.|r"):format(floor)
+                notes[#notes + 1] = L.HINT_GHOST_HIDDEN:format(floor)
             elseif e.alpha and e.alpha < EditModePlus.GHOST_ALPHA then
-                notes[#notes + 1] = ("|cffffd100Shown at %d%% while Edit Mode is open so you can find it.|r"):format(floor)
+                notes[#notes + 1] = L.HINT_GHOST_FAINT:format(floor)
             end
         end
         if path and not obj then
-            notes[#notes + 1] = "|cffff8040Not loaded right now. Settings apply as soon as it appears.|r"
+            notes[#notes + 1] = L.HINT_NOT_LOADED
         elseif path and EditModePlus.GetStatus(path) == "pending" then
-            notes[#notes + 1] = "|cffffd100Locked during combat. Changes apply when combat ends.|r"
+            notes[#notes + 1] = L.HINT_LOCKED
         end
         hint:SetText(table.concat(notes, "\n"))
 

@@ -46,8 +46,7 @@ it can be added there.
   are kept only by Edit Mode's Save; Revert and closing without saving undo
   them. Settings belong to an Edit Mode layout. Presets can't be changed.
 - **Text** shown in game goes in the `L` table in `Core/Core.lua`; every
-  string there must be used, and nothing unused left behind. (Until the
-  refactor's text step lands, text is still inline.)
+  string there must be used, and nothing unused left behind.
 - **Read Forever's own code first.** Before relying on how Blizzard's UI
   behaves, read it (`forever-notes.md`, the first section), say what you
   found, and list what the addon relies on under "The game's code we rely

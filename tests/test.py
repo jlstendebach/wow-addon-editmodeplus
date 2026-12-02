@@ -543,6 +543,13 @@ unheard = sorted(e for e in known if not re.search(r'Listen\("%s"' % e, code))
 check("every event is sent somewhere and heard somewhere" + (" (never sent: %s; never heard: %s)" % (silent, unheard)
       if silent or unheard else ""), not silent and not unheard)
 
+# --- Text ---------------------------------------------------------------------------
+# Every string in L is used somewhere.
+sources = "".join((ADDON / name).read_text() for name in FILES)
+keys = re.findall(r"^    ([A-Z][A-Z0-9_]+) = ", (ADDON / "Core.lua").read_text(), re.M)
+unused = [k for k in keys if not re.search(r"L\.%s\b" % k, sources)]
+check("every string in L is used" + (" (unused: %s)" % ", ".join(unused) if unused else ""), keys and not unused)
+
 # --- Globals -------------------------------------------------------------------------
 # The addon's globals are only what the game needs by name: the saved
 # variables, the slash command, the addon compartment function and named

@@ -4,6 +4,7 @@
 
 local _, ns = ...
 local EditModePlus = ns.EditModePlus
+local L = EditModePlus.L
 local SafeCall = EditModePlus.SafeCall
 
 local Picker = {}
@@ -199,9 +200,9 @@ end
 local function DepthText(obj)
     local d = EditModePlus.Describe(obj)
     if d.kind == "frame" then
-        return ("%s · strata %s · level %s"):format(d.objectType or "Frame", d.strata or "?", d.level or "?")
+        return L.PICK_FRAME_DEPTH:format(d.objectType or "Frame", d.strata or "?", d.level or "?")
     end
-    return ("%s · layer %s %s"):format(d.objectType or "Region", d.layer or "?", d.sublevel or "?")
+    return L.PICK_REGION_DEPTH:format(d.objectType or "Region", d.layer or "?", d.sublevel or "?")
 end
 
 local function PlaceTip()
@@ -225,16 +226,16 @@ local function Render()
         if path then
             lines[1] = "|cff66ccff" .. path .. "|r"
         else
-            local name = SafeCall(c.obj, "GetDebugName") or "unnamed"
-            lines[1] = "|cffff6666" .. name .. " (no stable name, can't be saved)|r"
+            local name = SafeCall(c.obj, "GetDebugName") or L.UNNAMED
+            lines[1] = L.PICK_UNNAMED:format(name)
         end
         lines[2] = DepthText(c.obj)
-        lines[3] = ("|cffaaaaaa%d of %d here · wheel to cycle · click to choose|r"):format(index, #stack)
+        lines[3] = L.PICK_HELP:format(index, #stack)
     else
         box:Hide()
-        lines[1] = "|cffaaaaaaNothing to pick here|r"
+        lines[1] = L.PICK_NOTHING
     end
-    lines[#lines + 1] = "|cffaaaaaaRight-click or Esc to cancel|r"
+    lines[#lines + 1] = L.PICK_CANCEL
     tipText:SetText(table.concat(lines, "\n"))
     tip:SetSize(tipText:GetStringWidth() + 16, tipText:GetStringHeight() + 12)
     tip:Show()
@@ -274,7 +275,7 @@ overlay:SetScript("OnMouseDown", function(_, button)
     if not c then return end
     local path = EditModePlus.GetPath(c.obj)
     if not path then
-        EditModePlus.Print("That object has no stable name, so its settings couldn't be found again after a reload. Try the wheel to pick its parent instead.")
+        EditModePlus.Print(L.PICKED_UNNAMED)
         return
     end
     local callback = onPick
@@ -309,7 +310,7 @@ end)
 -- whenever picking ends, chosen or cancelled.
 function Picker:Start(pickCallback, doneCallback)
     if InCombatLockdown() then
-        EditModePlus.Print("Picking is disabled during combat.")
+        EditModePlus.Print(L.PICK_IN_COMBAT)
         if doneCallback then doneCallback() end
         return
     end
@@ -337,7 +338,7 @@ end
 -- Briefly outlines an object, e.g. from the settings window.
 function Picker:Flash(obj)
     if not obj or not SafeCall(obj, "IsVisible") or not PlaceBox(obj) then
-        EditModePlus.Print("That isn't visible on screen right now.")
+        EditModePlus.Print(L.NOT_ON_SCREEN)
         return
     end
     flashToken = flashToken + 1
@@ -371,6 +372,6 @@ events:RegisterEvent("PLAYER_REGEN_DISABLED")
 events:SetScript("OnEvent", function()
     if Picker:IsActive() then
         Picker:Stop()
-        EditModePlus.Print("Picking stopped because you entered combat.")
+        EditModePlus.Print(L.PICK_STOPPED_COMBAT)
     end
 end)

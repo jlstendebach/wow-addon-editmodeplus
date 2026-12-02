@@ -8,6 +8,7 @@
 
 local _, ns = ...
 local EditModePlus = ns.EditModePlus
+local L = EditModePlus.L
 local SafeCall = EditModePlus.SafeCall
 local Controls = EditModePlus.Controls
 
@@ -143,7 +144,7 @@ local function AddBorder(frame)
 end
 AddBorder(panel)
 
-local title = Controls.Label(panel, "GameFontNormalLarge", "Edit Mode Plus")
+local title = Controls.Label(panel, "GameFontNormalLarge", L.ADDON_NAME)
 title:SetPoint("TOP", 0, -15)
 
 local subtitle = Controls.Label(panel, "GameFontDisableSmall", "")
@@ -163,7 +164,7 @@ message:SetPoint("TOP", 0, -HEADER_HEIGHT - 6)
 message:SetWidth(PANEL_WIDTH - PAD * 2)
 message:SetJustifyH("CENTER")
 
-local resetButton = Controls.Button(panel, "Reset to Blizzard default", 200)
+local resetButton = Controls.Button(panel, L.RESET_TO_DEFAULT, 200)
 resetButton:SetPoint("BOTTOM", 0, 16)
 resetButton:SetScript("OnClick", function()
     local path = controls and controls:GetTarget()
@@ -249,7 +250,7 @@ local function SetPanelTarget(path, displayName)
     else
         controls:SetTarget(nil)
         controls:Hide()
-        message:SetText("This element has no stable name, so Edit Mode Plus can't save settings for it.")
+        message:SetText(L.NO_STABLE_NAME)
         message:Show()
     end
     closeButton:SetShown(mode == "free")
@@ -305,16 +306,16 @@ EM.toolbar = toolbar
 
 AddBorder(toolbar)
 
-local toolbarLabel = Controls.Label(toolbar, "GameFontNormal", "Edit Mode Plus")
+local toolbarLabel = Controls.Label(toolbar, "GameFontNormal", L.ADDON_NAME)
 toolbarLabel:SetPoint("LEFT", 16, 0)
 
-local overviewButton = Controls.Button(toolbar, "All changes", 100)
+local overviewButton = Controls.Button(toolbar, L.ALL_CHANGES, 100)
 overviewButton:SetPoint("RIGHT", -14, 0)
 overviewButton:SetScript("OnClick", function()
     if EditModePlus.UI then EditModePlus.UI:Toggle() end
 end)
 
-local pickButton = Controls.Button(toolbar, "Pick any frame", 120)
+local pickButton = Controls.Button(toolbar, L.PICK_ANY_FRAME, 120)
 pickButton:SetPoint("RIGHT", overviewButton, "LEFT", -6, 0)
 pickButton:SetScript("OnClick", function()
     local wasShown = panel:IsShown()
@@ -332,9 +333,9 @@ end)
 ---------------------------------------------------------------------------
 
 StaticPopupDialogs["EDITMODEPLUS_UNSAVED_CHANGES"] = {
-    text = "You have unsaved Edit Mode Plus changes.",
-    button1 = SAVE or "Save",
-    button2 = "Discard",
+    text = L.UNSAVED_ON_EXIT,
+    button1 = SAVE or L.SAVE,
+    button2 = L.DISCARD,
     OnAccept = function() EditModePlus.CommitStaged() end,
     OnCancel = function() EditModePlus.DiscardStaged() end,
     timeout = 0,

@@ -214,7 +214,8 @@ lands.
       that changed, or none for all) and `SettingsApplied`. A listener's
       error is now reported like any Lua error, where the broadcast only
       printed it with `/emp debug` on.
-   2. all in-game text in an `L` table;
+   2. **Done (2026-12-02).** All in-game text in the `L` table in
+      `Core.lua` (77 strings), with a test that every one is used.
    3. no global `EditModePlus`;
    4. no calls up and no loop: Frame settings gets an extension point for
       Raid groups' row, Core gets an Edit Mode watcher that sends the
@@ -237,6 +238,11 @@ commits finds the one that broke it.
   Revert All and switching layouts update the panel and the overview
   (`/emp`). Raid groups: after a roster change in combat, the "groups wrap
   again when combat ends" hint clears when combat ends.
+- **Step 5.2, text:** every label, button, hint and chat message reads as
+  before: the panel's rows and hints (a frame, a texture, the raid frames),
+  the bar above Edit Mode, the picker's tooltip, the overview window (its
+  list, counts, footer, Reset all's question), the unsaved-changes question
+  on leaving Edit Mode, `/emp debug`, and the Options > AddOns page.
 
 ## Choices made along the way
 

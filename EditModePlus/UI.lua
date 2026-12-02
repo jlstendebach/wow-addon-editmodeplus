@@ -5,6 +5,7 @@
 
 local _, ns = ...
 local EditModePlus = ns.EditModePlus
+local L = EditModePlus.L
 local Controls = EditModePlus.Controls
 
 local UI = {}
@@ -63,11 +64,11 @@ else
     Solid(frame, "BACKGROUND", 0.05, 0.05, 0.07, 0.95):SetAllPoints()
 end
 
-local title = Controls.Label(frame, "GameFontHighlightLarge", "Edit Mode Plus")
+local title = Controls.Label(frame, "GameFontHighlightLarge", L.ADDON_NAME)
 title:SetPoint("TOP", 0, -15)
 
 local versionText = Controls.Label(frame, "GameFontDisableSmall",
-    EditModePlus.VERSION and ("v" .. EditModePlus.VERSION) or "")
+    EditModePlus.VERSION and L.VERSION_SHORT:format(EditModePlus.VERSION) or "")
 versionText:SetPoint("BOTTOMLEFT", title, "BOTTOMRIGHT", 6, 1)
 
 local layoutText = Controls.Label(frame, "GameFontDisableSmall", "")
@@ -81,10 +82,10 @@ close:SetPoint("TOPRIGHT", 0, 0)
 -- Picking or typing a frame
 ---------------------------------------------------------------------------
 
-local pickButton = Controls.Button(frame, "Pick a frame", 110)
+local pickButton = Controls.Button(frame, L.PICK_A_FRAME, 110)
 pickButton:SetPoint("TOPLEFT", PAD, -62)
 
-local addButton = Controls.Button(frame, "Edit", 50)
+local addButton = Controls.Button(frame, L.EDIT, 50)
 addButton:SetPoint("TOPRIGHT", -PAD, -62)
 
 local addBox = CreateFrame("EditBox", nil, frame, "InputBoxTemplate")
@@ -93,7 +94,7 @@ addBox:SetAutoFocus(false)
 addBox:SetPoint("LEFT", pickButton, "RIGHT", 14, 0)
 addBox:SetPoint("RIGHT", addButton, "LEFT", -8, 0)
 
-local addHint = Controls.Label(addBox, "GameFontDisableSmall", "or type a frame name, e.g. Minimap")
+local addHint = Controls.Label(addBox, "GameFontDisableSmall", L.TYPE_A_NAME)
 addHint:SetPoint("LEFT", 2, 0)
 
 local function UpdateAddHint()
@@ -108,7 +109,7 @@ local function EditTyped()
     local text = strtrim(addBox:GetText() or "")
     if text == "" then return end
     if not EditModePlus.Resolve(text) then
-        EditModePlus.Print(("Couldn't find a frame or texture named '%s'. Names are case-sensitive."):format(text))
+        EditModePlus.Print(L.NOT_FOUND:format(text))
         return
     end
     addBox:SetText("")
@@ -130,7 +131,7 @@ list:EnableMouseWheel(true)
 Solid(list, "BACKGROUND", 1, 1, 1, 0.04):SetAllPoints()
 
 local emptyText = Controls.Label(list, "GameFontDisable",
-    "No changes in this layout yet.\nPick a frame, or select one in Edit Mode.")
+    L.NO_CHANGES)
 emptyText:SetPoint("CENTER")
 emptyText:SetJustifyH("CENTER")
 
@@ -141,17 +142,17 @@ countText:SetJustifyH("RIGHT")
 local function Summary(path)
     local e = EditModePlus.GetEntry(path) or {}
     local parts = {}
-    if e.visibility == "hide" then parts[#parts + 1] = "hidden" end
-    if e.visibility == "show" then parts[#parts + 1] = "always shown" end
+    if e.visibility == "hide" then parts[#parts + 1] = L.SUMMARY_HIDDEN end
+    if e.visibility == "show" then parts[#parts + 1] = L.SUMMARY_SHOWN end
     if e.alpha then parts[#parts + 1] = ("%d%%"):format(math.floor(e.alpha * 100 + 0.5)) end
     if e.strata then parts[#parts + 1] = e.strata end
-    if e.level then parts[#parts + 1] = "level " .. e.level end
+    if e.level then parts[#parts + 1] = L.SUMMARY_LEVEL:format(e.level) end
     if e.layer then parts[#parts + 1] = e.layer end
-    if e.sublevel then parts[#parts + 1] = "sub " .. e.sublevel end
-    if e.groupsPerLine then parts[#parts + 1] = ("wrap after %d"):format(e.groupsPerLine) end
+    if e.sublevel then parts[#parts + 1] = L.SUMMARY_SUBLEVEL:format(e.sublevel) end
+    if e.groupsPerLine then parts[#parts + 1] = L.SUMMARY_WRAP:format(e.groupsPerLine) end
     local status = EditModePlus.GetStatus(path)
-    if status == "missing" then parts[#parts + 1] = "|cffff8040not loaded|r" end
-    if status == "pending" then parts[#parts + 1] = "|cffffd000after combat|r" end
+    if status == "missing" then parts[#parts + 1] = L.SUMMARY_NOT_LOADED end
+    if status == "pending" then parts[#parts + 1] = L.SUMMARY_AFTER_COMBAT end
     return table.concat(parts, ", ")
 end
 
@@ -193,7 +194,7 @@ end)
 
 local detailTop = LIST_TOP - LIST_HEIGHT - 24
 
-local noSelection = Controls.Label(frame, "GameFontDisable", "Select a change to edit it.")
+local noSelection = Controls.Label(frame, "GameFontDisable", L.SELECT_A_CHANGE)
 noSelection:SetPoint("TOP", 0, detailTop - 20)
 
 local nameText = Controls.Label(frame, "GameFontNormal")
@@ -204,8 +205,8 @@ nameText:SetWordWrap(false)
 local controls = Controls.Create(frame, function(path) UI:Select(path) end)
 controls:SetPoint("TOPLEFT", PAD, detailTop - 24)
 
-local showButton = Controls.Button(frame, "Show me", 90)
-local resetButton = Controls.Button(frame, "Reset", 80)
+local showButton = Controls.Button(frame, L.SHOW_ME, 90)
+local resetButton = Controls.Button(frame, L.RESET, 80)
 resetButton:SetPoint("LEFT", showButton, "RIGHT", 6, 0)
 
 showButton:SetScript("OnClick", function()
@@ -219,7 +220,7 @@ end)
 -- Footer
 ---------------------------------------------------------------------------
 
-local resetAllButton = Controls.Button(frame, "Reset all", 90)
+local resetAllButton = Controls.Button(frame, L.RESET_ALL, 90)
 resetAllButton:SetPoint("BOTTOMRIGHT", -PAD, 16)
 
 local footer = Controls.Label(frame, "GameFontDisableSmall", "")
@@ -227,7 +228,7 @@ footer:SetPoint("BOTTOMLEFT", PAD, 22)
 footer:SetPoint("RIGHT", resetAllButton, "LEFT", -10, 0)
 
 StaticPopupDialogs["EDITMODEPLUS_RESET_ALL"] = {
-    text = "Remove every Edit Mode Plus change in this layout?",
+    text = L.RESET_ALL_CONFIRM,
     button1 = YES,
     button2 = NO,
     OnAccept = function()
@@ -266,9 +267,9 @@ function UI:RefreshList()
     end
     emptyText:SetShown(#paths == 0)
     if #paths > ROWS then
-        countText:SetText(("%d-%d of %d (scroll for more)"):format(scroll + 1, scroll + ROWS, #paths))
+        countText:SetText(L.COUNT_SCROLL:format(scroll + 1, scroll + ROWS, #paths))
     elseif #paths > 0 then
-        countText:SetText(("%d changed"):format(#paths))
+        countText:SetText(L.COUNT:format(#paths))
     else
         countText:SetText("")
     end
@@ -299,15 +300,15 @@ function UI:Refresh()
     if not frame:IsShown() then return end
     local layoutName = EditModePlus.EditMode and EditModePlus.EditMode.GetActiveLayoutName()
     local parts = {}
-    if layoutName then parts[1] = "Layout: " .. layoutName end
+    if layoutName then parts[1] = L.LAYOUT:format(layoutName) end
     if EditModePlus.HasUnsavedChanges() then
-        parts[#parts + 1] = "|cffffd100unsaved, use Save in Edit Mode|r"
+        parts[#parts + 1] = L.UNSAVED
     end
     layoutText:SetText(table.concat(parts, "  ·  "))
     if EditModePlus.IsEditMode() then
-        footer:SetText("Changes here are saved with Edit Mode's Save button.")
+        footer:SetText(L.FOOTER_EDIT_MODE)
     else
-        footer:SetText("Action bars and other protected frames only change out of combat.")
+        footer:SetText(L.FOOTER_COMBAT)
     end
     self:RefreshList()
     self:RefreshDetail()
@@ -359,7 +360,7 @@ SlashCmdList.EDITMODEPLUS = function(msg)
     elseif msg == "debug" then
         if EditModePlus.db then
             EditModePlus.db.debug = not EditModePlus.db.debug
-            EditModePlus.Print("Debug messages " .. (EditModePlus.db.debug and "on" or "off") .. ".")
+            EditModePlus.Print(EditModePlus.db.debug and L.DEBUG_ON or L.DEBUG_OFF)
         end
     else
         UI:Toggle()
@@ -373,21 +374,20 @@ end
 -- Options > AddOns entry that opens the window.
 if Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory then
     local panel = CreateFrame("Frame")
-    local heading = Controls.Label(panel, "GameFontNormalLarge", "Edit Mode Plus")
+    local heading = Controls.Label(panel, "GameFontNormalLarge", L.ADDON_NAME)
     heading:SetPoint("TOPLEFT", 16, -16)
     local version = Controls.Label(panel, "GameFontDisableSmall",
-        EditModePlus.VERSION and ("Version " .. EditModePlus.VERSION) or "")
+        EditModePlus.VERSION and L.VERSION_LONG:format(EditModePlus.VERSION) or "")
     version:SetPoint("BOTTOMLEFT", heading, "BOTTOMRIGHT", 8, 1)
     local blurb = Controls.Label(panel, "GameFontHighlight",
-        "Open Edit Mode and select anything to change its visibility, opacity and draw order.\n" ..
-        "/emp lists every change in the current layout.")
+        L.OPTIONS_BLURB)
     blurb:SetPoint("TOPLEFT", heading, "BOTTOMLEFT", 0, -8)
-    local open = Controls.Button(panel, "Open Edit Mode Plus", 160)
+    local open = Controls.Button(panel, L.OPEN, 160)
     open:SetPoint("TOPLEFT", blurb, "BOTTOMLEFT", 0, -12)
     open:SetScript("OnClick", function()
         if SettingsPanel and SettingsPanel:IsShown() and HideUIPanel then HideUIPanel(SettingsPanel) end
         frame:Show()
     end)
-    local okCategory, category = pcall(Settings.RegisterCanvasLayoutCategory, panel, "Edit Mode Plus")
+    local okCategory, category = pcall(Settings.RegisterCanvasLayoutCategory, panel, L.ADDON_NAME)
     if okCategory and category then pcall(Settings.RegisterAddOnCategory, category) end
 end
