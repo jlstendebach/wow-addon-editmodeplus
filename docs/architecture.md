@@ -131,8 +131,11 @@ plain values (paths, layout keys), never a module's internal tables.
 
 | Event | Sent by | Arguments | Means |
 |---|---|---|---|
+| `SettingsChanged` | Core | a path, or none | the settings in effect changed: one object's, or all of them (another layout, Save, Revert, a layout renamed) |
+| `SettingsApplied` | Core; Raid groups | none | the same settings were applied again (Edit Mode opened or closed, a loading screen, another addon loaded, combat ended): what's applied, waiting for combat or not loaded may have changed |
 
-Filled in by the refactor's first step.
+Add an event here when you add one; a listener for an event that isn't in
+this table is a mistake.
 
 ## The game's code we rely on
 
@@ -206,7 +209,11 @@ lands.
 4. **Done (2026-12-02).** `fix`: character layouts keyed before the
    realm's name is known (a test reproduces it).
 5. `refactor`, one commit each, no change in behavior:
-   1. the events bus with its catalogue, replacing the broadcast;
+   1. **Done (2026-12-02).** The events bus (`Events.lua`) with its
+      catalogue, replacing the broadcast: `SettingsChanged` (with the path
+      that changed, or none for all) and `SettingsApplied`. A listener's
+      error is now reported like any Lua error, where the broadcast only
+      printed it with `/emp debug` on.
    2. all in-game text in an `L` table;
    3. no global `EditModePlus`;
    4. no calls up and no loop: Frame settings gets an extension point for
@@ -223,6 +230,13 @@ lands.
 Josh tests once, after the last step, not between steps. Each step adds
 what it moved here; when something's wrong, `git bisect` over the step
 commits finds the one that broke it.
+
+- **Step 5.1, events:** restart WoW (a file was added). The addon loads with
+  no Lua errors. In Edit Mode, changing a setting updates the panel at once
+  (its hints, Revert Changes) and enables Save and Revert All Changes; Save,
+  Revert All and switching layouts update the panel and the overview
+  (`/emp`). Raid groups: after a roster change in combat, the "groups wrap
+  again when combat ends" hint clears when combat ends.
 
 ## Choices made along the way
 

@@ -477,10 +477,12 @@ function EM.Init()
     return true
 end
 
-EditModePlus.RegisterListener(function()
+local function Refresh()
     RefreshPanel()
     SyncButtons()
-end)
+end
+EditModePlus.Events.Listen("SettingsChanged", Refresh)
+EditModePlus.Events.Listen("SettingsApplied", Refresh)
 
 -- Blizzard_EditMode normally loads before EditModePlus; keep trying until it has.
 local events = CreateFrame("Frame")

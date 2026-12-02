@@ -69,7 +69,7 @@ def client(before_load="", track_globals=False):
 
 # --- Loading -------------------------------------------------------------------
 run, ev = client()
-check("files loaded in toc order", FILES == ["Core.lua", "Picker.lua", "RaidGroups.lua", "Controls.lua", "UI.lua", "EditMode.lua"])
+check("files loaded in toc order", FILES == ["Core.lua", "Events.lua", "Picker.lua", "RaidGroups.lua", "Controls.lua", "UI.lua", "EditMode.lua"])
 on_disk = sorted(f.relative_to(ADDON).as_posix() for f in ADDON.rglob("*.lua"))
 check("the .toc loads every file in the addon's folder, and only those", on_disk == sorted(FILES))
 # The README's file list has every file, and only those.
@@ -346,14 +346,14 @@ run('CompactRaidFrameContainer.flowOrientation = "horizontal"; FlowContainer_DoL
 check("horizontal groups wrap into a new column", anchor(5) == ("TOPLEFT", "CompactRaidFrameContainer", "TOPLEFT", 72, 0))
 run('CompactRaidFrameContainer.flowOrientation = "vertical"; FlowContainer_DoLayout(CompactRaidFrameContainer)')
 
-run('CompactRaidFrameContainer.groupMode = "flush"; EditModePlus.Notify()')
+run('CompactRaidFrameContainer.groupMode = "flush"; EditModePlus.Events.Send("SettingsApplied")')
 check("combined groups: wrap does nothing", anchor(5) == ("TOPLEFT", "CompactRaidFrameContainer", "TOPLEFT", 288, 0))
-run('CompactRaidFrameContainer.groupMode = "discrete"; EditModePlus.Notify()')
+run('CompactRaidFrameContainer.groupMode = "discrete"; EditModePlus.Events.Send("SettingsApplied")')
 check("separate groups again: wraps", anchor(5) == ("TOPLEFT", "CompactRaidFrameContainer", "TOPLEFT", 0, -120))
 
 check("secure driver set up", ev("EditModePlus.RaidGroups.driver ~= nil"))
 n_blocked = len(list(ev("__stub.blocked").values()))
-run('__stub.combat = true; FlowContainer_DoLayout(CompactRaidFrameContainer); EditModePlus.Notify()')
+run('__stub.combat = true; FlowContainer_DoLayout(CompactRaidFrameContainer); EditModePlus.Events.Send("SettingsApplied")')
 check("raid change in combat: nothing blocked", len(list(ev("__stub.blocked").values())) == n_blocked)
 check("raid change in combat: Blizzard's layout at first", anchor(5) == ("TOPLEFT", "CompactRaidFrameContainer", "TOPLEFT", 288, 0))
 run('__stub.TickStateDrivers()')
@@ -509,6 +509,40 @@ return false
 check("choosing a strata applies it", strata and ev("MultiBarBottomLeft:GetFrameStrata()") == "HIGH")
 run('EditModePlus.Clear("MultiBarBottomLeft")')
 
+# --- The events bus ---------------------------------------------------------------
+run, ev = client()
+run('''
+    __got = {}
+    EditModePlus.Events.Listen("SettingsChanged", function(path) table.insert(__got, "a" .. tostring(path)) end)
+    EditModePlus.Events.Listen("SettingsChanged", function() error("listener broke") end)
+    EditModePlus.Events.Listen("SettingsChanged", function(path, extra) table.insert(__got, "b" .. tostring(extra)) end)
+    EditModePlus.Events.Send("SettingsChanged", "Minimap", nil)
+''')
+check("an event reaches every listener, in order, with its arguments, a broken one reported but not stopping the rest",
+      list(ev("__got").values()) == ["aMinimap", "bnil"] and ev("#__stub.errors") == 1)
+misspelt = ev('(function() return select(2, pcall(EditModePlus.Events.Send, "SettingChanged")) end)()')
+check("a misspelt event name is an error, not silence", "unknown event SettingChanged" in str(misspelt))
+run('''
+    __n = 0
+    local function count() __n = __n + 1 end
+    EditModePlus.Events.Listen("SettingsApplied", count)
+    EditModePlus.Events.Send("SettingsApplied")
+    EditModePlus.Events.Unlisten("SettingsApplied", count)
+    EditModePlus.Events.Send("SettingsApplied")
+''')
+check("a listener that stops listening hears nothing more", ev("__n") == 1)
+run('__paths = {}; EditModePlus.Events.Listen("SettingsChanged", function(path) table.insert(__paths, tostring(path)) end)')
+run('EditModePlus.Set("Minimap", "alpha", 0.5); EditModeManagerFrame:SelectLayout(1)')
+check("a change says which object changed; another layout says they all did", list(ev("__paths").values()) == ["Minimap", "nil"])
+known = set(re.findall(r"^    (\w+) = true,", (ADDON / "Events.lua").read_text(), re.M))
+documented = set(re.findall(r"^\| `(\w+)` \|", (ADDON.parent / "docs" / "architecture.md").read_text(), re.M))
+check("the events the bus knows are the ones the architecture document lists", known == documented and len(known) > 0)
+code = "".join(re.sub(r"--[^\n]*", "", (ADDON / name).read_text()) for name in FILES)
+silent = sorted(e for e in known if not re.search(r'Send\("%s"' % e, code))
+unheard = sorted(e for e in known if not re.search(r'Listen\("%s"' % e, code))
+check("every event is sent somewhere and heard somewhere" + (" (never sent: %s; never heard: %s)" % (silent, unheard)
+      if silent or unheard else ""), not silent and not unheard)
+
 # --- Globals -------------------------------------------------------------------------
 # The addon's globals are only what the game needs by name: the saved
 # variables, the slash command, the addon compartment function and named
@@ -524,6 +558,7 @@ SlashCmdList.EDITMODEPLUS("")
 made = set(ev("__newglobals").values()) | ADDED_GLOBALS
 stray = sorted(g for g in made if g not in ("EditModePlus", "EditModePlusDB", "EditModePlus_OnAddonCompartmentClick")
                and not re.match(r"^SLASH_EDITMODEPLUS\d$", g) and not re.match(r"^EditModePlus[A-Z]\w*$", g))
+check("no Lua errors along the way", ev("#__stub.errors") == 0)
 check("its only globals are saved variables, the slash command, the compartment function and named frames"
       + (" (%s)" % ", ".join(stray) if stray else ""), not stray)
 

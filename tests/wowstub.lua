@@ -301,6 +301,10 @@ function IsShiftKeyDown() return false end
 SlashCmdList = {}
 YES, NO = "Yes", "No"
 stub.printed = {}
+-- Errors the game would report (a listener's, say), as the client's error
+-- handler would show them.
+stub.errors = {}
+function geterrorhandler() return function(err) stub.errors[#stub.errors + 1] = tostring(err) end end
 function print(...) local t = {} for i = 1, select("#", ...) do t[i] = tostring(select(i, ...)) end stub.printed[#stub.printed + 1] = table.concat(t, " ") end
 
 -- Fake Forever bottom bar: protected main bar, end caps that are Edit Mode systems.

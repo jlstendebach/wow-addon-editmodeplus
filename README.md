@@ -44,6 +44,7 @@ Files, in `EditModePlus/` (`docs/architecture.md` says how they may use each oth
 | File | What it does |
 | --- | --- |
 | `Core.lua` | The saved settings (per Edit Mode layout, staged while Edit Mode is open), paths, applying settings to frames and textures, and the hooks that keep them applied |
+| `Events.lua` | The events bus: how modules tell each other news without calling each other (`docs/architecture.md`) |
 | `Picker.lua` | The picker: outlines what's under the cursor, the mouse wheel steps through what's stacked there |
 | `RaidGroups.lua` | Wrapping raid groups onto several rows or columns, in and out of combat |
 | `Controls.lua` | The block of settings for one frame or texture, shared by the Edit Mode panel and the overview window |

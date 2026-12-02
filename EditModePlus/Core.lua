@@ -38,7 +38,6 @@ local state = {}         -- object -> { orig = {}, touched = {} }
 local pathOf = {}        -- object -> path
 local hooked = {}        -- object -> true once hooks are installed
 local busy = {}          -- object -> true while EditModePlus itself is changing it
-local listeners = {}
 local EMPTY = {}
 
 -- The version comes from the .toc so it only lives in one place.
@@ -150,16 +149,10 @@ local function IsEmptyEntry(e)
     return true
 end
 
-local function Notify()
-    for i = 1, #listeners do
-        local ok, err = pcall(listeners[i])
-        if not ok then EditModePlus.Debug("listener failed: " .. tostring(err)) end
-    end
-end
-EditModePlus.Notify = Notify
-
-function EditModePlus.RegisterListener(fn)
-    listeners[#listeners + 1] = fn
+-- News for the rest of the addon (Events.lua; docs/architecture.md, "Events").
+-- The settings in effect changed: one object's (path), or all of them (nil).
+local function Changed(path)
+    EditModePlus.Events.Send("SettingsChanged", path)
 end
 
 ---------------------------------------------------------------------------
@@ -315,7 +308,7 @@ local function WritableEntries()
     return EnsureProfile(profileKey).entries
 end
 
-local ApplyAll -- defined below
+local ApplyAll, ApplyEverything -- defined below
 
 function EditModePlus.CommitStaged()
     if not staged then return end
@@ -323,13 +316,15 @@ function EditModePlus.CommitStaged()
         EnsureProfile(profileKey).entries = staged
     end
     staged = nil
-    ApplyAll()
+    ApplyEverything()
+    Changed()
 end
 
 function EditModePlus.DiscardStaged()
     if not staged then return end
     staged = nil
-    ApplyAll()
+    ApplyEverything()
+    Changed()
 end
 
 -- Switches to another layout's settings, creating them if needed.
@@ -341,7 +336,8 @@ function EditModePlus.SetProfile(key)
     staged = nil
     EnsureProfile(key)
     profileKey = key
-    ApplyAll()
+    ApplyEverything()
+    Changed()
 end
 
 function EditModePlus.CopyProfile(fromEntries, toKey)
@@ -349,7 +345,8 @@ function EditModePlus.CopyProfile(fromEntries, toKey)
     db.profiles[toKey] = { entries = CopyEntries(fromEntries) }
     if toKey == profileKey then
         staged = nil
-        ApplyAll()
+        ApplyEverything()
+        Changed()
     end
 end
 
@@ -360,7 +357,7 @@ function EditModePlus.RenameProfile(fromKey, toKey)
         db.profiles[fromKey] = nil
     end
     if profileKey == fromKey then profileKey = toKey end
-    Notify()
+    Changed()
 end
 
 function EditModePlus.DeleteProfile(key)
@@ -557,13 +554,20 @@ function EditModePlus.Apply(path)
 end
 
 -- Re-applies everything in effect and undoes anything no longer in effect.
-function ApplyAll()
+function ApplyEverything()
     if not db then return end
     local paths = {}
     for path in pairs(EditModePlus.GetEntries()) do paths[path] = true end
     for _, path in pairs(pathOf) do paths[path] = true end
     for path in pairs(paths) do EditModePlus.Apply(path) end
-    Notify()
+end
+
+-- The same settings, applied again (another addon loaded, a loading screen,
+-- Edit Mode opened): what's applied, waiting or missing may have changed.
+function ApplyAll()
+    if not db then return end
+    ApplyEverything()
+    EditModePlus.Events.Send("SettingsApplied")
 end
 EditModePlus.ApplyAll = ApplyAll
 
@@ -571,7 +575,7 @@ local function ApplyPending()
     local paths = {}
     for path in pairs(pending) do paths[#paths + 1] = path end
     for _, path in ipairs(paths) do EditModePlus.Apply(path) end
-    if #paths > 0 then Notify() end
+    if #paths > 0 then EditModePlus.Events.Send("SettingsApplied") end
 end
 
 function EditModePlus.SetEditMode(active)
@@ -702,7 +706,7 @@ function EditModePlus.Set(path, key, value)
     if EditModePlus.Apply(path) == "pending" then
         EditModePlus.Print("That frame is locked during combat. The change will finish applying when combat ends.")
     end
-    Notify()
+    Changed(path)
 end
 
 function EditModePlus.Clear(path)
@@ -710,7 +714,7 @@ function EditModePlus.Clear(path)
     if not entries or not entries[path] then return end
     entries[path] = nil
     EditModePlus.Apply(path)
-    Notify()
+    Changed(path)
 end
 
 -- Puts one object's staged settings back to what's saved.
@@ -725,14 +729,15 @@ function EditModePlus.RevertPath(path)
         staged[path] = nil
     end
     EditModePlus.Apply(path)
-    Notify()
+    Changed(path)
 end
 
 function EditModePlus.ClearAll()
     local entries = WritableEntries()
     if not entries then return end
     for path in pairs(entries) do entries[path] = nil end
-    ApplyAll()
+    ApplyEverything()
+    Changed()
 end
 
 ---------------------------------------------------------------------------

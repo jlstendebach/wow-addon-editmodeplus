@@ -335,7 +335,9 @@ frame:SetScript("OnShow", function()
     UI:Refresh()
 end)
 
-EditModePlus.RegisterListener(function() UI:Refresh() end)
+local function Refresh() UI:Refresh() end
+EditModePlus.Events.Listen("SettingsChanged", Refresh)
+EditModePlus.Events.Listen("SettingsApplied", Refresh)
 
 pickButton:SetScript("OnClick", function()
     frame:Hide()

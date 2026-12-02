@@ -350,7 +350,8 @@ if type(FlowContainer_DoLayout) == "function" then
     hooksecurefunc("FlowContainer_DoLayout", OnBlizzardLayout)
 end
 
-EditModePlus.RegisterListener(RaidGroups.Apply)
+EditModePlus.Events.Listen("SettingsChanged", RaidGroups.Apply)
+EditModePlus.Events.Listen("SettingsApplied", RaidGroups.Apply)
 
 local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_LOGIN")
@@ -359,6 +360,6 @@ events:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_LOGIN" or pending then
         local wasPending = pending
         RaidGroups.Apply()
-        if wasPending then EditModePlus.Notify() end
+        if wasPending then EditModePlus.Events.Send("SettingsApplied") end
     end
 end)

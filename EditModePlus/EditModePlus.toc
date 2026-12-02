@@ -8,6 +8,7 @@
 ## AddonCompartmentFunc: EditModePlus_OnAddonCompartmentClick
 
 Core.lua
+Events.lua
 Picker.lua
 RaidGroups.lua
 Controls.lua
