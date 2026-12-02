@@ -1,0 +1,233 @@
+# Architecture
+
+How the addon's code is divided into modules, what each one owns, how
+modules may talk to each other, and which parts of Blizzard's code the addon
+relies on. Read it before adding a file, moving code between files, or
+making one part of the addon use another.
+
+The method is the playbook's (`wow-addon-development/playbook.md`,
+"Architecture"); Vendor Profit is the full-size example. The UI rules live
+in `ui-design.md`; why individual features are the way they are lives in
+`decisions.md`. This file is only about structure.
+
+## Why
+
+By 2026-12-02 the addon was six files and about 2,700 lines, all in one
+folder, sharing one table that was also a global (`EditModePlus`). Small,
+but already tangled in the ways the playbook's architecture is there to
+prevent:
+
+- **Calls up.** The settings block (`Controls.lua`), shared by both windows,
+  reached up into the raid feature to draw its Wrap groups row and its
+  hints.
+- **A loop.** The Edit Mode panel opened the overview window, and the
+  overview window asked the Edit Mode code for the layout's name.
+- **One file doing three jobs.** `Core.lua` held the saved data, the
+  applying of settings to frames with every hook that keeps them applied,
+  and paths, so a change to one risked the others.
+- **Broadcasts.** Any change called every listener with no word of what
+  changed, and the raid feature sent that broadcast itself.
+- **A global table.** Any macro or addon could reach (and change) the
+  addon's insides.
+
+The fix is the playbook's: modules with sealed insides and
+small public interfaces, news sent as named events, and tests that check
+the rules.
+
+## Today
+
+```
+ UI.lua  <---->  EditMode.lua          (a loop)
+    \               /
+     +- Controls.lua --> RaidGroups.lua (an upward call)
+     |       |
+     +-------+-- Picker.lua
+             |
+          Core.lua  (saved data, applying, hooks, paths, the broadcast)
+```
+
+Every file takes `EditModePlus` from `ns`, and `Core.lua` also makes it a
+global.
+
+## Layers
+
+```
+ Features      Edit Mode panel     Overview     Raid groups
+                     |                |              |
+ Shared              +-- Frame settings (the block) -+
+                              |
+ Foundation    Core (with the events bus)        UI kit
+```
+
+- **Features** are what a player sees and does: the panel docked in Edit
+  Mode (with the toolbar above the Edit Mode window), the overview window
+  (`/emp`), and raid group wrapping.
+- **Frame settings** is the block of settings for one frame or texture,
+  used by both windows. Features add their own rows to it (Raid groups adds
+  Wrap groups) through its extension point, so it never calls up.
+- **Foundation**: Core (saved settings, applying them to frames, paths,
+  the events bus, watching Edit Mode) and the UI kit (the Edit Mode styled
+  widgets, the picker).
+
+## The rules
+
+1. **Calls go down.** A module may call the public API of any module in a
+   lower layer. Nothing calls up.
+2. **Across only through an API, never in a circle.** One feature may call
+   another feature's public API. Feature-to-feature calls must not form a
+   loop. Allowed today: none. A new one needs a line here, and must not
+   close a loop.
+3. **News goes up as events.** When a lower layer needs to tell others
+   something (the settings changed, Edit Mode opened, the layout switched),
+   it sends an event on the bus. The sender doesn't know or care who
+   listens.
+4. **Each module owns its saved data.** Only the owning module reads or
+   writes its keys of `EditModePlusDB` (see the table below). Others ask
+   through its API.
+5. **Insides are sealed.** A module keeps its internals as file-local
+   `local`s and exports one table: its public API. Module tables hang off
+   the addon's own table, which is private: each file gets it from the
+   addon's namespace (`local EditModePlus = ns.EditModePlus`), and there's
+   no global `EditModePlus`. The addon's only globals are what the game
+   needs by name: the saved variables, the slash command, the addon
+   compartment function, the popup and named frames (a test checks).
+6. **Tests belong to the module they test.** A module's tests may use any
+   of its functions. Helpers that exist only for tests go under
+   `Module._test`, which the addon itself never uses. Tests touch saved data
+   directly only to seed an older save, or to check what's saved.
+7. **The rules are tested.** A test scans every file for uses of other
+   modules and checks each against the layers, the allowed links between
+   features, and the target module's public API (listed below; the test
+   reads that list and checks each name exists). It also checks that every
+   event is in the catalogue, and is both sent and heard somewhere.
+8. **Blizzard is read and hooked, never written.** See "The game's code we
+   rely on" below and the rules in `CLAUDE.md`.
+
+## Modules
+
+The target, reached by the order of work below.
+
+| Module | Folder and files | Owns saved data | Listens to |
+|---|---|---|---|
+| **Core** | `Core/`: Core, Events, Settings, Frames, Paths, EditModeWatcher | `profiles`, `debug`, `version` (Settings) | none; sends the events below |
+| **UI kit** | `UI/`: Widgets, Picker | none | none |
+| **Frame settings** | `FrameSettings/`: FrameSettings | none | none |
+| **Edit Mode panel** | `EditModePanel/`: EditModePanel | none | Edit Mode and settings events |
+| **Overview** | `Overview/`: Overview | none | settings events |
+| **Raid groups** | `RaidGroups/`: RaidGroups | none (its `groupsPerLine` lives in Settings' entries) | settings events |
+
+## Public APIs
+
+What each module offers the others: the only names another module may use.
+Filled in by the refactor's steps; the test reads this list once the rules
+test lands.
+
+## Events
+
+Names are past tense: something that happened. Delivery is immediate: `Send`
+calls every listener before it returns, in the order they started listening.
+A listener's error is reported and doesn't stop the others. Arguments are
+plain values (paths, layout keys), never a module's internal tables.
+
+| Event | Sent by | Arguments | Means |
+|---|---|---|---|
+
+Filled in by the refactor's first step.
+
+## The game's code we rely on
+
+From Blizzard's Forever source, build 1.60.1.71139
+([wow-ui-source](https://github.com/Gethe/wow-ui-source/tree/forever),
+branch `forever`), under `Interface/AddOns/`. When a new build comes out,
+read these again. The stub in `tests/wowstub.lua` follows them.
+
+- **Edit Mode** (`Blizzard_EditMode/Shared/`):
+  - `EditModeManager.lua`, `EditModeManagerFrameMixin`:
+    `IsEditModeActive`, `GetActiveLayoutInfo` (`layoutType`, `layoutName`),
+    `UpdateLayoutInfo` (the active layout may have changed),
+    `HasActiveChanges` / `SetHasActiveChanges` (Blizzard's own unsaved
+    changes; we hook it to enable Save and Revert for ours),
+    `SaveLayoutChanges` / `SaveLayouts` (sends `EditMode.SavedLayouts`),
+    `RevertAllChanges` (also runs on leaving Edit Mode, while
+    `IsEditModeActive` is already false, and at the start of
+    `MakeNewLayout`), `RevertSystemChanges(systemFrame)`,
+    `ShowNewLayoutDialog(layoutInfo)` then `MakeNewLayout(newLayoutInfo,
+    layoutType, layoutName)` (it may reject the name), `ShowRenameLayoutDialog`
+    then `RenameLayout(layoutIndex, layoutName)`, `ShowDeleteLayoutDialog`
+    then `DeleteLayout(layoutIndex)`, the buttons `SaveChangesButton` and
+    `RevertAllChangesButton`, and `layoutInfo.layouts`.
+  - EventRegistry: `EditMode.Enter`, `EditMode.Exit`, `EditMode.SavedLayouts`,
+    `EditMode.NewLayoutCancel`. `Enum.EditModeLayoutType` (`Account`,
+    `Character`, `Preset`).
+  - `EditModeDialogs.lua`: `EditModeSystemSettingsDialog:AttachToSystemFrame
+    (systemFrame)` selects a system and moves the dialog in the same call,
+    so its position settles a frame later.
+  - `EditModeSystemTemplates.lua`: systems keep `ShowBase`/`HideBase`/
+    `SetShownBase` and replace `Hide` with `HideOverride`, which breaks
+    snapped frames apart. Hence hiding with the metatable's `Hide`.
+- **Raid frames**:
+  - `Blizzard_FrameXMLBase/FlowContainer.lua`: `FlowContainer_DoLayout
+    (container)` lays every `isFlowGroup` object on its own line and never
+    wraps; `flowOrientation`, `flowHorizontalSpacing`,
+    `flowVerticalSpacing`.
+  - `Blizzard_CompactRaidFrames/Blizzard_CompactRaidFrameContainer.lua`:
+    `CompactRaidFrameContainer`, `GetGroupMode()` (`"discrete"` for
+    separate groups, `"flush"` otherwise).
+  - `Blizzard_UnitFrame/Shared/CompactRaidGroup.lua`: `CompactRaidGroupN`
+    frames hold secure unit buttons (so they're protected) and resize
+    through the stored `frame.updateLayoutFunc`, which global hooks don't
+    see; we hook `OnSizeChanged`.
+- **Secure code** (`Blizzard_RestrictedAddOnEnvironment/`):
+  `SecureHandlers.lua` (`SecureHandlerAttributeTemplate`,
+  `_onattributechanged`, `SecureHandlerSetFrameRef`) and
+  `SecureStateDriver.lua` (`RegisterStateDriver(frame, "visibility", ...)`
+  re-sets `statehidden` every 0.2s and after `GROUP_ROSTER_UPDATE`).
+  Restricted `SetPoint` here only anchors to `"$parent"`. Not yet seen
+  working in game.
+- **Status bars** (`Blizzard_StatusTrackingBar/Shared/StatusTrackingManager.lua`):
+  `StatusTrackingBarContainerMixin:UpdateShownState` calls its parent's
+  methods: the error that ended reparenting (1.2.2).
+
+## Order of work
+
+Each step is its own commit, all tests passing after it. Adding or moving
+files means restarting WoW, not `/reload`. Mark each step done here as it
+lands.
+
+1. **Done (2026-12-02).** `chore`: the template's tooling (deploy,
+   update, version and commit scripts, workflows); the `.toc` keeps
+   `@project-version@`.
+2. **Done (2026-12-02).** `docs`: `CLAUDE.md`, the README's file list and
+   saved data, `decisions.md`, this file, `ui-design.md`.
+3. `test`: the template's test harness (a fresh client per
+   scenario, globals tracked) and the rules tests that pass today.
+4. `fix`: character layouts keyed before the realm name is known.
+5. `refactor`, one commit each, no change in behavior:
+   1. the events bus with its catalogue, replacing the broadcast;
+   2. all in-game text in an `L` table;
+   3. no global `EditModePlus`;
+   4. no calls up and no loop: Frame settings gets an extension point for
+      Raid groups' row, Core gets an Edit Mode watcher that sends the
+      layout, Save and Revert as events, and the overview and the panel stop
+      calling each other;
+   5. `Core.lua` split into Settings (the saved data), Frames (applying and
+      the hooks) and Paths;
+   6. test-only helpers under `Module._test`;
+   7. one folder per module, and the module rules test.
+
+## Test in game when the refactor is done
+
+Josh tests once, after the last step, not between steps. Each step adds
+what it moved here; when something's wrong, `git bisect` over the step
+commits finds the one that broke it.
+
+## Choices made along the way
+
+Defaults chosen while planning, recorded so they can be changed on purpose:
+
+- **Picker is part of the UI kit**, not a feature: both windows use it, and
+  it knows nothing of settings.
+- **Raid groups' setting lives in Settings' entries** (`groupsPerLine`),
+  like every other setting, so it follows layouts, Save and Revert with no
+  code of its own. Raid groups registers the field with Settings rather
+  than Settings knowing about raids.
