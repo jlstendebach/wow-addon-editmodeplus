@@ -30,13 +30,17 @@ local deleteKey       -- profile key of a layout being deleted
 ---------------------------------------------------------------------------
 
 -- Profiles are keyed by layout type and name. Character layouts also carry
--- the character, since each character has its own set.
+-- the character, since each character has its own set. Right after login the
+-- realm's name can still be empty: then the key isn't known yet (nil), and the
+-- layout is looked up again once it is.
 function EM.LayoutKey(layoutType, layoutName)
     layoutName = tostring(EditModePlus.Readable(layoutName) or "?")
     local types = Enum and Enum.EditModeLayoutType
     if types then
         if layoutType == types.Character then
-            return ("char:%s-%s:%s"):format(UnitName("player") or "?", GetRealmName() or "?", layoutName)
+            local name, realm = EditModePlus.Readable(UnitName("player")), EditModePlus.Readable(GetRealmName())
+            if not name or name == "" or not realm or realm == "" then return nil end
+            return ("char:%s-%s:%s"):format(name, realm, layoutName)
         elseif layoutType == types.Account then
             return "account:" .. layoutName
         elseif layoutType == types.Preset then
@@ -66,12 +70,35 @@ function EM.IsActiveLayoutPreset()
     return info and types and info.layoutType == types.Preset or false
 end
 
+-- The active layout's settings, once its key is known.
+local function SwitchToLayout()
+    local key = KeyForInfo(ActiveLayoutInfo())
+    if key and key ~= EditModePlus.GetProfileKey() then EditModePlus.SetProfile(key) end
+    return key
+end
+
+-- A character layout read before the realm's name was known: ask again each
+-- second, for up to 30 seconds (forever-notes.md: the realm can read "" for
+-- the first moments after login). One chain of retries at a time.
+local retrying = false
+local function RetryLayout(triesLeft)
+    if SwitchToLayout() or triesLeft <= 0 or not ActiveLayoutInfo() then
+        retrying = false
+        return
+    end
+    C_Timer.After(1, function() RetryLayout(triesLeft - 1) end)
+end
+
 local function SyncProfile()
     local key = KeyForInfo(ActiveLayoutInfo())
     if key and key ~= EditModePlus.GetProfileKey() then
         EditModePlus.SetProfile(key)
     else
         EditModePlus.ApplyAll()
+    end
+    if not key and ActiveLayoutInfo() and not retrying then
+        retrying = true
+        C_Timer.After(1, function() RetryLayout(29) end)
     end
 end
 
@@ -462,4 +489,11 @@ events:RegisterEvent("PLAYER_LOGIN")
 events:SetScript("OnEvent", function(self, event)
     if EM.Init() and ActiveLayoutInfo() then SyncProfile() end
     if event == "PLAYER_LOGIN" and initialized then self:UnregisterAllEvents() end
+end)
+
+-- And after each loading screen (Core applies everything then anyway).
+local world = CreateFrame("Frame")
+world:RegisterEvent("PLAYER_ENTERING_WORLD")
+world:SetScript("OnEvent", function()
+    if initialized then SwitchToLayout() end
 end)

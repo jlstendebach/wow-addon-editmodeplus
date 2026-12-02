@@ -203,7 +203,8 @@ lands.
    (`client()`: a fresh client per scenario, the addon's globals tracked)
    and the rules tests that pass today (the `.toc` loads every file, the
    README lists every file).
-4. `fix`: character layouts keyed before the realm name is known.
+4. **Done (2026-12-02).** `fix`: character layouts keyed before the
+   realm's name is known (a test reproduces it).
 5. `refactor`, one commit each, no change in behavior:
    1. the events bus with its catalogue, replacing the broadcast;
    2. all in-game text in an `L` table;

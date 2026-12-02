@@ -284,6 +284,25 @@ check("delete removes the profile", ev('EditModePlusDB.profiles["char:Josten-Rea
 check("back on Josten after delete", ev("EditModePlus.GetProfileKey()") == "account:Josten")
 check("Josten's changes back", ev("MainActionBar.EndCaps.LeftEndCap:GetFrameStrata()") == "LOW")
 
+# --- Character layouts before the realm name is known -----------------------------
+# Right after login GetRealmName() can still be empty. A character layout's
+# settings are keyed by character and realm, so they must wait for it rather
+# than be looked up (and saved) under a key without the realm.
+run, ev = client('''
+    EditModePlusDB = { profiles = { ["char:Josten-Realm:Raid"] = { entries = { Minimap = { visibility = "hide" } } } } }
+    table.insert(EditModeManagerFrame.layoutInfo.layouts, { layoutType = 2, layoutName = "Raid", systems = {} })
+    EditModeManagerFrame.layoutInfo.activeLayout = 4
+    __realm = ""
+    function GetRealmName() return __realm end
+''')
+check("no realm yet: no settings saved under a key without it",
+      ev('(function() for k in pairs(EditModePlusDB.profiles) do if k:find("^char:") and k ~= "char:Josten-Realm:Raid" then return k end end end)()') is None)
+run('__stub.RunTimers(); __stub.RunTimers()')
+check("still no realm: still waiting", ev("EditModePlus.GetProfileKey()") != "char:Josten-Realm:Raid")
+run('__realm = "Realm"; __stub.RunTimers()')
+check("realm known a second later: the character layout's settings apply",
+      ev("EditModePlus.GetProfileKey()") == "char:Josten-Realm:Raid" and not ev("Minimap:IsShown()"))
+
 # --- Raid groups: wrap after N groups ------------------------------------------
 def anchor(n):
     """(point, relative frame name, relative point, x, y) of CompactRaidGroup<n>."""

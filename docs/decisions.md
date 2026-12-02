@@ -51,6 +51,14 @@ again by accident. Add to it as decisions are made.
   character and realm, as each character has its own. Presets can't be
   saved, as in Edit Mode. If Edit Mode never reports a layout, one
   `default` set is used after 5 seconds.
+- **A character layout waits for the realm's name** (2026-12-02, Claude).
+  Found reading the code, not seen here: Vendor Profit saw `GetRealmName()`
+  return "" for the first moments after login (`forever-notes.md`). If
+  that happened when the layout was first read, the layout was keyed
+  without its realm, so its settings weren't found and new ones were saved
+  under the wrong key. Now the key isn't known until the realm is: the
+  layout is asked again each second for up to 30 seconds, and after each
+  loading screen.
 - **Hidden things stay visible at 30% in Edit Mode** (2026-11-05, Claude), or there
   would be no way to find and select them again.
 - **Opacity multiplies Blizzard's** (2026-11-05, Claude) where a system has its own
@@ -148,7 +156,3 @@ again by accident. Add to it as decisions are made.
 
 - **Unconfirmed in game**: the secure driver re-wrapping raid groups in
   combat (1.2.1).
-- **Character layouts right after login** (found reading the code,
-  2026-12-02): if `GetRealmName()` is still empty when the layout is first
-  read, a character layout is keyed without its realm and its settings
-  aren't found. Being fixed.
