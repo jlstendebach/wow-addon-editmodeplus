@@ -234,8 +234,16 @@ lands.
       Load order: `Controls.lua` now loads before `RaidGroups.lua` (it
       registers nothing with the game), and the watcher loads last, where
       its code was.
-   5. `Core.lua` split into Settings (the saved data), Frames (applying and
-      the hooks) and Paths;
+   5. **Done (2026-12-02).** `Core.lua` split into `Settings.lua` (the saved
+      data, the only code that touches `EditModePlusDB`), `Frames.lua`
+      (applying, the hooks, waiting for combat) and `Paths.lua`; `Core.lua`
+      keeps the text, the version and the helpers. Each has its own table
+      (`Settings.Set`, `Frames.GetStatus`, `Paths.GetPath`), not the addon's.
+      Settings sends `SettingsChanged` and Frames, listening first, applies
+      it. Raid groups registers its `groupsPerLine` field with
+      `Settings.AddField`, so Settings no longer names it. `/emp debug` goes
+      through `Settings.ToggleDebug`. The 5-second fallback layout is
+      Settings'; the re-applies after login stay Frames'.
    6. test-only helpers under `Module._test`;
    7. one folder per module, and the module rules test.
 
@@ -269,6 +277,12 @@ commits finds the one that broke it.
   Revert All Changes, a system's Revert Changes, and leaving with unsaved
   changes (the question, then Save or Discard). Save and Revert enable for
   our changes alone.
+- **Step 5.5, Core split:** restart WoW (files were added). Everything in
+  the steps above again, briefly, plus: hidden things stay hidden when
+  Blizzard shows them (Status Bar 2, an action bar), strata and level stick
+  after a `/reload`, settings made outside Edit Mode save at once, a
+  protected frame changed in combat says it waits and applies after, and
+  a raid wrap set before this version still loads (its saved field).
 
 ## Choices made along the way
 

@@ -70,7 +70,7 @@ def client(before_load="", track_globals=False):
 
 # --- Loading -------------------------------------------------------------------
 run, ev = client()
-check("files loaded in toc order", FILES == ["Core.lua", "Events.lua", "Picker.lua", "Controls.lua", "RaidGroups.lua", "UI.lua", "EditMode.lua", "EditModeWatcher.lua"])
+check("files loaded in toc order", FILES == ["Core.lua", "Events.lua", "Paths.lua", "Settings.lua", "Frames.lua", "Picker.lua", "Controls.lua", "RaidGroups.lua", "UI.lua", "EditMode.lua", "EditModeWatcher.lua"])
 on_disk = sorted(f.relative_to(ADDON).as_posix() for f in ADDON.rglob("*.lua"))
 check("the .toc loads every file in the addon's folder, and only those", on_disk == sorted(FILES))
 # The README's file list has every file, and only those.
@@ -79,19 +79,20 @@ listed = set(re.findall(r"^\| `(\w+\.lua)` \|", readme, re.M))
 check("the README lists every file", listed == set(FILES))
 check("version read from the .toc", ev("EditModePlus.VERSION") == TOC_VERSION)
 check("the .toc keeps the placeholder; releases and deploys stamp the real version", TOC_VERSION == "@project-version@")
+check("Options > AddOns has its page", list(ev("__stub.categories").values()) == ["Edit Mode Plus"])
 check("version shown in the window", ev('(function() for _, r in ipairs({EditModePlusFrame:GetRegions()}) do if r.__text == "v" .. EditModePlus.VERSION then return true end end end)()'))
 
 # --- Profiles follow the active layout --------------------------------------
-check("profile is the active account layout", ev("EditModePlus.GetProfileKey()") == "account:Josten")
+check("profile is the active account layout", ev("EditModePlus.Settings.GetProfileKey()") == "account:Josten")
 
 # --- Paths -------------------------------------------------------------------
-check("path for named frame", ev("EditModePlus.GetPath(Minimap)") == "Minimap")
-check("path for end cap system", ev("EditModePlus.GetPath(MainActionBar.EndCaps.LeftEndCap)") == "MainActionBar.EndCaps.LeftEndCap")
-check("path for texture", ev("EditModePlus.GetPath(MainActionBar.EndCaps.LeftEndCap.Texture)") == "MainActionBar.EndCaps.LeftEndCap.Texture")
-check("resolve bad path", ev('EditModePlus.Resolve("MainActionBar.Nope")') is None)
+check("path for named frame", ev("EditModePlus.Paths.GetPath(Minimap)") == "Minimap")
+check("path for end cap system", ev("EditModePlus.Paths.GetPath(MainActionBar.EndCaps.LeftEndCap)") == "MainActionBar.EndCaps.LeftEndCap")
+check("path for texture", ev("EditModePlus.Paths.GetPath(MainActionBar.EndCaps.LeftEndCap.Texture)") == "MainActionBar.EndCaps.LeftEndCap.Texture")
+check("resolve bad path", ev('EditModePlus.Paths.Resolve("MainActionBar.Nope")') is None)
 
 # --- Outside Edit Mode, changes save immediately ----------------------------
-run('EditModePlus.Set("Minimap", "visibility", "hide")')
+run('EditModePlus.Settings.Set("Minimap", "visibility", "hide")')
 check("hidden minimap not visible", not ev("Minimap:IsVisible()"))
 check("saved straight to the layout", ev('EditModePlusDB.profiles["account:Josten"].entries.Minimap.visibility') == "hide")
 check("hidden in place: parent unchanged", ev("Minimap:GetParent() == UIParent"))
@@ -101,13 +102,13 @@ run('Minimap:SetShown(true)')
 check("Blizzard SetShown(true) can't reveal it", not ev("Minimap:IsShown()"))
 run('Minimap:SetParent(WorldFrame)')
 check("Blizzard reparenting it is left alone, still hidden", ev("Minimap:GetParent() == WorldFrame") and not ev("Minimap:IsShown()"))
-run('EditModePlus.Set("Minimap", "visibility", nil)')
+run('EditModePlus.Settings.Set("Minimap", "visibility", nil)')
 check("unhide shows it again (Blizzard last wanted it shown)", ev("Minimap:IsShown()") and ev("Minimap:GetParent() == WorldFrame"))
-check("empty entry removed", ev('EditModePlus.GetEntry("Minimap")') is None)
+check("empty entry removed", ev('EditModePlus.Settings.GetEntry("Minimap")') is None)
 run('Minimap:SetParent(UIParent)')
 
 # Edit Mode systems: hide with the built-in method, not Blizzard's Lua override.
-run('EditModePlus.Set("MultiBarBottomLeft", "visibility", "hide")')
+run('EditModePlus.Settings.Set("MultiBarBottomLeft", "visibility", "hide")')
 check("system hidden", not ev("MultiBarBottomLeft:IsShown()"))
 check("system's Lua Hide override not run (no snapped frames broken)", ev("__stub.snapBreaks") == 0)
 run('MultiBarBottomLeft:ShowBase()')
@@ -117,20 +118,20 @@ check("shown by Blizzard in combat: invisible instead", ev("MultiBarBottomLeft:I
 check("nothing blocked doing it", len(list(ev("__stub.blocked").values())) == 0)
 run('__stub.combat = false; __stub.Fire("PLAYER_REGEN_ENABLED")')
 check("after combat: properly hidden, opacity restored", not ev("MultiBarBottomLeft:IsShown()") and ev("MultiBarBottomLeft:GetAlpha()") == 1)
-run('EditModePlus.Clear("MultiBarBottomLeft")')
+run('EditModePlus.Settings.Clear("MultiBarBottomLeft")')
 check("system back", ev("MultiBarBottomLeft:IsShown()") and ev("__stub.snapBreaks") == 0)
 
 # --- Opacity multiplies Blizzard's own --------------------------------------
-run('EditModePlus.Set("Minimap", "alpha", 0.5)')
+run('EditModePlus.Settings.Set("Minimap", "alpha", 0.5)')
 check("opacity applied", abs(ev("Minimap:GetAlpha()") - 0.5) < 1e-6)
 run('Minimap:SetAlpha(0.8)')  # e.g. Blizzard's own opacity setting
 check("Blizzard opacity combines with ours", abs(ev("Minimap:GetAlpha()") - 0.4) < 1e-6)
-run('EditModePlus.Set("Minimap", "alpha", nil)')
+run('EditModePlus.Settings.Set("Minimap", "alpha", nil)')
 check("opacity reset restores Blizzard's value", abs(ev("Minimap:GetAlpha()") - 0.8) < 1e-6)
 run('Minimap:SetAlpha(1)')
 
 # --- Status Bar 2: hiding must keep the parent Blizzard relies on ------------
-run('EditModePlus.Set("SecondaryStatusTrackingBarContainer", "visibility", "hide")')
+run('EditModePlus.Settings.Set("SecondaryStatusTrackingBarContainer", "visibility", "hide")')
 check("Status Bar 2 hidden", not ev("SecondaryStatusTrackingBarContainer:IsVisible()"))
 check("Status Bar 2 keeps its parent", ev("SecondaryStatusTrackingBarContainer:GetParent() == StatusTrackingBarManager"))
 ok_update = run('''return (pcall(SecondaryStatusTrackingBarContainer.UpdateShownState, SecondaryStatusTrackingBarContainer))''')
@@ -141,7 +142,7 @@ local ok, err = pcall(EditModeManagerFrame.EnterEditMode, EditModeManagerFrame)
 return ok, tostring(err)
 ''')
 check("entering Edit Mode with Status Bar 2 hidden doesn't error " + ("" if enter[0] else enter[1]), enter[0])
-check("Edit Mode finished entering", ev("EditModePlus.IsEditMode()") and ev("EditModePlusToolbar:IsShown()"))
+check("Edit Mode finished entering", ev("EditModePlus.Settings.IsEditMode()") and ev("EditModePlusToolbar:IsShown()"))
 check("hidden bar shows faded in Edit Mode", ev("SecondaryStatusTrackingBarContainer:IsShown()") and abs(ev("SecondaryStatusTrackingBarContainer:GetAlpha()") - 0.3) < 1e-6)
 exit_ = run('''
 local ok, err = pcall(EditModeManagerFrame.ExitEditMode, EditModeManagerFrame)
@@ -150,47 +151,47 @@ return ok, tostring(err)
 check("leaving Edit Mode doesn't error " + ("" if exit_[0] else exit_[1]), exit_[0])
 check("hidden again after Edit Mode", not ev("SecondaryStatusTrackingBarContainer:IsShown()") and abs(ev("SecondaryStatusTrackingBarContainer:GetAlpha()") - 1) < 1e-6)
 run('SecondaryStatusTrackingBarContainer.shownBarIndex = 0; SecondaryStatusTrackingBarContainer:UpdateShownState()')
-run('EditModePlus.Set("SecondaryStatusTrackingBarContainer", "visibility", nil)')
+run('EditModePlus.Settings.Set("SecondaryStatusTrackingBarContainer", "visibility", nil)')
 check("unhiding respects Blizzard hiding it meanwhile", not ev("SecondaryStatusTrackingBarContainer:IsShown()"))
 run('SecondaryStatusTrackingBarContainer.shownBarIndex = 1; SecondaryStatusTrackingBarContainer:UpdateShownState()')
 check("Blizzard can show it again once unhidden", ev("SecondaryStatusTrackingBarContainer:IsShown()"))
 
 # --- Gryphon fix: end cap strata pinned below the bars ----------------------
-run('EditModePlus.Set("MainActionBar.EndCaps.LeftEndCap", "strata", "LOW")')
+run('EditModePlus.Settings.Set("MainActionBar.EndCaps.LeftEndCap", "strata", "LOW")')
 check("end cap strata LOW", ev("MainActionBar.EndCaps.LeftEndCap:GetFrameStrata()") == "LOW")
 check("end cap strata pinned", ev("MainActionBar.EndCaps.LeftEndCap:HasFixedFrameStrata()"))
 run('MainActionBar:SetFrameStrata("HIGH")')
 check("parent strata change doesn't drag it along", ev("MainActionBar.EndCaps.LeftEndCap:GetFrameStrata()") == "LOW")
 run('MainActionBar.EndCaps.LeftEndCap:SetFrameStrata("MEDIUM")')
 check("Blizzard direct strata change is reverted", ev("MainActionBar.EndCaps.LeftEndCap:GetFrameStrata()") == "LOW")
-check("Describe shows Blizzard's value", ev('EditModePlus.Describe(MainActionBar.EndCaps.LeftEndCap).strata') == "MEDIUM")
-run('EditModePlus.Set("MainActionBar.EndCaps.LeftEndCap", "strata", nil)')
+check("Describe shows Blizzard's value", ev('EditModePlus.Frames.Describe(MainActionBar.EndCaps.LeftEndCap).strata') == "MEDIUM")
+run('EditModePlus.Settings.Set("MainActionBar.EndCaps.LeftEndCap", "strata", nil)')
 check("reset restores Blizzard's last strata", ev("MainActionBar.EndCaps.LeftEndCap:GetFrameStrata()") == "MEDIUM")
 run('MainActionBar:SetFrameStrata("MEDIUM")')
 
 # --- Texture layers ----------------------------------------------------------
-run('EditModePlus.Set("MainActionBar.EndCaps.LeftEndCap.Texture", "layer", "BACKGROUND")')
-run('EditModePlus.Set("MainActionBar.EndCaps.LeftEndCap.Texture", "sublevel", -8)')
+run('EditModePlus.Settings.Set("MainActionBar.EndCaps.LeftEndCap.Texture", "layer", "BACKGROUND")')
+run('EditModePlus.Settings.Set("MainActionBar.EndCaps.LeftEndCap.Texture", "sublevel", -8)')
 lay = ev("{MainActionBar.EndCaps.LeftEndCap.Texture:GetDrawLayer()}")
 check("texture layer set", lay[1] == "BACKGROUND" and lay[2] == -8)
-run('EditModePlus.Clear("MainActionBar.EndCaps.LeftEndCap.Texture")')
+run('EditModePlus.Settings.Clear("MainActionBar.EndCaps.LeftEndCap.Texture")')
 lay = ev("{MainActionBar.EndCaps.LeftEndCap.Texture:GetDrawLayer()}")
 check("clear restores texture layer", lay[1] == "OVERLAY" and lay[2] == 5)
 
 # --- Combat ------------------------------------------------------------------
 run('__stub.combat = true')
-run('EditModePlus.Set("MultiBarBottomLeft", "visibility", "hide")')
+run('EditModePlus.Settings.Set("MultiBarBottomLeft", "visibility", "hide")')
 check("no blocked actions in combat", len(list(ev("__stub.blocked").values())) == 0)
-check("pending in combat", ev('EditModePlus.GetStatus("MultiBarBottomLeft")') == "pending")
+check("pending in combat", ev('EditModePlus.Frames.GetStatus("MultiBarBottomLeft")') == "pending")
 run('__stub.combat = false; __stub.Fire("PLAYER_REGEN_ENABLED")')
 check("applied after combat", not ev("MultiBarBottomLeft:IsVisible()"))
 check("still no snapped frames broken", ev("__stub.snapBreaks") == 0)
-run('EditModePlus.Clear("MultiBarBottomLeft")')
+run('EditModePlus.Settings.Clear("MultiBarBottomLeft")')
 check("bar back", ev("MultiBarBottomLeft:IsVisible()"))
 
 # --- Edit Mode: docked panel -------------------------------------------------
 run('EditModeManagerFrame:EnterEditMode()')
-check("edit mode flag", ev("EditModePlus.IsEditMode()"))
+check("edit mode flag", ev("EditModePlus.Settings.IsEditMode()"))
 check("toolbar shown", ev("EditModePlusToolbar:IsShown()"))
 run('EditModeManagerFrame:SelectSystemFrame(MultiBarBottomLeft)')
 check("panel docks to Blizzard's dialog", ev("EditModePlusPanel:IsShown()"))
@@ -221,31 +222,31 @@ run('EditModeSystemSettingsDialog.__rect = { 300, 400, 383, 350 }; EditModeSyste
 
 # --- Edit Mode: staged edits, Save --------------------------------------------
 run('EditModeManagerFrame:SelectSystemFrame(MainActionBar.EndCaps.LeftEndCap)')
-run('EditModePlus.Set("MainActionBar.EndCaps.LeftEndCap", "strata", "LOW")')
+run('EditModePlus.Settings.Set("MainActionBar.EndCaps.LeftEndCap", "strata", "LOW")')
 check("preview applies live", ev("MainActionBar.EndCaps.LeftEndCap:GetFrameStrata()") == "LOW")
 check("not saved yet", ev('EditModePlusDB.profiles["account:Josten"].entries["MainActionBar.EndCaps.LeftEndCap"]') is None)
-check("unsaved flag", ev("EditModePlus.HasUnsavedChanges()"))
+check("unsaved flag", ev("EditModePlus.Settings.HasUnsavedChanges()"))
 check("Blizzard Save enabled for our change", ev("EditModeManagerFrame.SaveChangesButton:IsEnabled()"))
 run('EditModeManagerFrame:SaveLayoutChanges()')
 check("Save commits", ev('EditModePlusDB.profiles["account:Josten"].entries["MainActionBar.EndCaps.LeftEndCap"].strata') == "LOW")
 check("Save button disabled again", not ev("EditModeManagerFrame.SaveChangesButton:IsEnabled()"))
 
 # --- Edit Mode: Revert All ---------------------------------------------------
-run('EditModePlus.Set("Minimap", "visibility", "hide")')
+run('EditModePlus.Settings.Set("Minimap", "visibility", "hide")')
 check("hidden is a ghost in Edit Mode", ev("Minimap:IsVisible()") and abs(ev("Minimap:GetAlpha()") - 0.3) < 1e-6)
-run('EditModePlus.Set("Minimap", "alpha", 0.1)')
-run('EditModePlus.Set("Minimap", "visibility", nil)')
+run('EditModePlus.Settings.Set("Minimap", "alpha", 0.1)')
+run('EditModePlus.Settings.Set("Minimap", "visibility", nil)')
 check("opacity floor while editing", abs(ev("Minimap:GetAlpha()") - 0.3) < 1e-6)
 run('EditModeManagerFrame:RevertAllChanges()')
-check("Revert All discards", ev('EditModePlus.GetEntry("Minimap")') is None and abs(ev("Minimap:GetAlpha()") - 1) < 1e-6)
+check("Revert All discards", ev('EditModePlus.Settings.GetEntry("Minimap")') is None and abs(ev("Minimap:GetAlpha()") - 1) < 1e-6)
 check("Revert keeps saved changes", ev("MainActionBar.EndCaps.LeftEndCap:GetFrameStrata()") == "LOW")
 
 # --- Edit Mode: per-system revert --------------------------------------------
-run('EditModePlus.Set("MainActionBar.EndCaps.LeftEndCap", "strata", "HIGH")')
-run('EditModePlus.Set("Minimap", "alpha", 0.5)')
+run('EditModePlus.Settings.Set("MainActionBar.EndCaps.LeftEndCap", "strata", "HIGH")')
+run('EditModePlus.Settings.Set("Minimap", "alpha", 0.5)')
 run('EditModeManagerFrame:RevertSystemChanges(MainActionBar.EndCaps.LeftEndCap)')
 check("system revert restores that system", ev("MainActionBar.EndCaps.LeftEndCap:GetFrameStrata()") == "LOW")
-check("system revert leaves others staged", ev('EditModePlus.GetEntry("Minimap").alpha') == 0.5)
+check("system revert leaves others staged", ev('EditModePlus.Settings.GetEntry("Minimap").alpha') == 0.5)
 
 # --- Edit Mode: exit with unsaved changes ------------------------------------
 run('EditModeManagerFrame:ExitEditMode()')
@@ -256,7 +257,7 @@ run('StaticPopupDialogs.EDITMODEPLUS_UNSAVED_CHANGES.OnAccept()')
 check("Save from the prompt commits", ev('EditModePlusDB.profiles["account:Josten"].entries.Minimap.alpha') == 0.5)
 
 run('EditModeManagerFrame:EnterEditMode()')
-run('EditModePlus.Set("Minimap", "alpha", 0.25)')
+run('EditModePlus.Settings.Set("Minimap", "alpha", 0.25)')
 run('EditModeManagerFrame:ExitEditMode()')
 run('StaticPopupDialogs.EDITMODEPLUS_UNSAVED_CHANGES.OnCancel()')
 check("Discard from the prompt reverts", abs(ev("Minimap:GetAlpha()") - 0.5) < 1e-6)
@@ -266,23 +267,23 @@ check("no prompt without changes", len(list(ev("__stub.popups").values())) == n_
 
 # --- Layouts: switching, new from preset, rename, delete --------------------
 run('EditModeManagerFrame:SelectLayout(1)')
-check("switching layout switches profile", ev("EditModePlus.GetProfileKey()") == "preset:Modern")
+check("switching layout switches profile", ev("EditModePlus.Settings.GetProfileKey()") == "preset:Modern")
 check("other layout's changes undone", ev("MainActionBar.EndCaps.LeftEndCap:GetFrameStrata()") == "MEDIUM" and abs(ev("Minimap:GetAlpha()") - 1) < 1e-6)
 run('EditModeManagerFrame:EnterEditMode()')
-run('EditModePlus.Set("Minimap", "visibility", "hide")')
+run('EditModePlus.Settings.Set("Minimap", "visibility", "hide")')
 run('EditModeManagerFrame:SaveLayoutChanges()')  # preset: Blizzard asks for a new layout
 run('EditModeManagerFrame:MakeNewLayout({ systems = {} }, Enum.EditModeLayoutType.Character, "Raid")')
-check("new layout active", ev("EditModePlus.GetProfileKey()") == "char:Josten-Realm:Raid")
+check("new layout active", ev("EditModePlus.Settings.GetProfileKey()") == "char:Josten-Realm:Raid")
 check("new layout got the unsaved changes", ev('EditModePlusDB.profiles["char:Josten-Realm:Raid"].entries.Minimap.visibility') == "hide")
 check("preset left untouched", ev('next(EditModePlusDB.profiles["preset:Modern"].entries)') is None)
 run('EditModeManagerFrame:ShowRenameLayoutDialog(4, EditModeManagerFrame.layoutInfo.layouts[4])')
 run('EditModeManagerFrame:RenameLayout(4, "Raid2")')
 check("rename moves the profile", ev('EditModePlusDB.profiles["char:Josten-Realm:Raid2"] ~= nil and EditModePlusDB.profiles["char:Josten-Realm:Raid"] == nil'))
-check("rename keeps it active", ev("EditModePlus.GetProfileKey()") == "char:Josten-Realm:Raid2")
+check("rename keeps it active", ev("EditModePlus.Settings.GetProfileKey()") == "char:Josten-Realm:Raid2")
 run('EditModeManagerFrame:ShowDeleteLayoutDialog(4, EditModeManagerFrame.layoutInfo.layouts[4])')
 run('EditModeManagerFrame:DeleteLayout(4)')
 check("delete removes the profile", ev('EditModePlusDB.profiles["char:Josten-Realm:Raid2"]') is None)
-check("back on Josten after delete", ev("EditModePlus.GetProfileKey()") == "account:Josten")
+check("back on Josten after delete", ev("EditModePlus.Settings.GetProfileKey()") == "account:Josten")
 check("Josten's changes back", ev("MainActionBar.EndCaps.LeftEndCap:GetFrameStrata()") == "LOW")
 
 # --- Character layouts before the realm name is known -----------------------------
@@ -299,10 +300,10 @@ run, ev = client('''
 check("no realm yet: no settings saved under a key without it",
       ev('(function() for k in pairs(EditModePlusDB.profiles) do if k:find("^char:") and k ~= "char:Josten-Realm:Raid" then return k end end end)()') is None)
 run('__stub.RunTimers(); __stub.RunTimers()')
-check("still no realm: still waiting", ev("EditModePlus.GetProfileKey()") != "char:Josten-Realm:Raid")
+check("still no realm: still waiting", ev("EditModePlus.Settings.GetProfileKey()") != "char:Josten-Realm:Raid")
 run('__realm = "Realm"; __stub.RunTimers()')
 check("realm known a second later: the character layout's settings apply",
-      ev("EditModePlus.GetProfileKey()") == "char:Josten-Realm:Raid" and not ev("Minimap:IsShown()"))
+      ev("EditModePlus.Settings.GetProfileKey()") == "char:Josten-Realm:Raid" and not ev("Minimap:IsShown()"))
 
 # --- Raid groups: wrap after N groups ------------------------------------------
 def anchor(n):
@@ -314,7 +315,7 @@ def anchor(n):
 
 run, ev = client()
 check("raid groups start in one line", anchor(5) == ("TOPLEFT", "CompactRaidFrameContainer", "TOPLEFT", 288, 0))
-run('EditModePlus.Set("CompactRaidFrameContainer", "groupsPerLine", 4)')
+run('EditModePlus.Settings.Set("CompactRaidFrameContainer", "groupsPerLine", 4)')
 check("group 5 moves under group 1", anchor(5) == ("TOPLEFT", "CompactRaidFrameContainer", "TOPLEFT", 0, -120))
 check("group 8 moves under group 4", anchor(8) == ("TOPLEFT", "CompactRaidFrameContainer", "TOPLEFT", 216, -120))
 check("groups 1-4 keep Blizzard's places", anchor(4) == ("TOPLEFT", "CompactRaidFrameContainer", "TOPLEFT", 216, 0))
@@ -378,7 +379,7 @@ check("horizontal groups in combat: new column", anchor(5) == ("TOPLEFT", "Compa
 run('CompactRaidFrameContainer.flowOrientation = "vertical"; FlowContainer_DoLayout(CompactRaidFrameContainer)')
 
 run('__stub.combat = true; FlowContainer_DoLayout(CompactRaidFrameContainer); __stub.TickStateDrivers(); __stub.combat = false')
-run('EditModePlus.Set("CompactRaidFrameContainer", "groupsPerLine", nil)')
+run('EditModePlus.Settings.Set("CompactRaidFrameContainer", "groupsPerLine", nil)')
 check("turning it off puts groups back, even ones the driver moved", anchor(5) == ("TOPLEFT", "CompactRaidFrameContainer", "TOPLEFT", 288, 0))
 run('__stub.TickStateDrivers()')
 check("driver stays off once it's turned off", anchor(5) == ("TOPLEFT", "CompactRaidFrameContainer", "TOPLEFT", 288, 0))
@@ -421,7 +422,13 @@ return false
 ''')
 check("Wrap groups hidden for other frames", not other)
 run('EditModeManagerFrame:ExitEditMode()')
-run('EditModePlus.Clear("CompactRaidFrameContainer")')
+run('EditModePlus.Settings.Clear("CompactRaidFrameContainer")')
+
+# A wrap saved by an earlier version loads like any other setting.
+run, ev = client('EditModePlusDB = { profiles = { ["account:Josten"] = { entries = { CompactRaidFrameContainer = { groupsPerLine = 4 } } } } }')
+check("a saved wrap applies at login", anchor(5) == ("TOPLEFT", "CompactRaidFrameContainer", "TOPLEFT", 0, -120))
+run('EditModeManagerFrame:EnterEditMode(); EditModePlus.Settings.Set("CompactRaidFrameContainer", "groupsPerLine", 2)')
+check("...and changing it in Edit Mode counts as unsaved", ev("EditModePlus.Settings.HasUnsavedChanges()"))
 
 # --- Picker ------------------------------------------------------------------
 run, ev = client()
@@ -461,9 +468,9 @@ check("panel hidden on exit", not ev("EditModePlusPanel:IsShown()"))
 run, ev = client()
 run('SlashCmdList.EDITMODEPLUS("")')
 check("the overview says which layout it shows", ev('(function() for _, r in ipairs({EditModePlusFrame:GetRegions()}) do if r.__text == "Layout: Josten" then return true end end end)()'))
-run('EditModePlus.Set("CompactRaidFrameContainer", "groupsPerLine", 4)')
+run('EditModePlus.Settings.Set("CompactRaidFrameContainer", "groupsPerLine", 4)')
 check("the overview lists a feature's own setting", "wrap after 4" in ev('EditModePlus.Controls.Summary("CompactRaidFrameContainer")'))
-run('EditModePlus.Clear("CompactRaidFrameContainer")')
+run('EditModePlus.Settings.Clear("CompactRaidFrameContainer")')
 run('EditModePlus.UI:Select("MultiBarBottomLeft")')
 picked = run('''
 -- Find the visibility dropdown of the overview's controls: first menu with "Hidden".
@@ -513,7 +520,7 @@ end
 return false
 ''')
 check("choosing a strata applies it", strata and ev("MultiBarBottomLeft:GetFrameStrata()") == "HIGH")
-run('EditModePlus.Clear("MultiBarBottomLeft")')
+run('EditModePlus.Settings.Clear("MultiBarBottomLeft")')
 
 # --- The events bus ---------------------------------------------------------------
 run, ev = client()
@@ -538,7 +545,7 @@ run('''
 ''')
 check("a listener that stops listening hears nothing more", ev("__n") == 1)
 run('__paths = {}; EditModePlus.Events.Listen("SettingsChanged", function(path) table.insert(__paths, tostring(path)) end)')
-run('EditModePlus.Set("Minimap", "alpha", 0.5); EditModeManagerFrame:SelectLayout(1)')
+run('EditModePlus.Settings.Set("Minimap", "alpha", 0.5); EditModeManagerFrame:SelectLayout(1)')
 check("a change says which object changed; another layout says they all did", list(ev("__paths").values()) == ["Minimap", "nil"])
 known = set(re.findall(r"^    (\w+) = true,", (ADDON / "Events.lua").read_text(), re.M))
 documented = set(re.findall(r"^\| `(\w+)` \|", (ADDON.parent / "docs" / "architecture.md").read_text(), re.M))
@@ -564,7 +571,7 @@ run, ev = client(track_globals=True)
 run('''
 EditModeManagerFrame:EnterEditMode()
 EditModeManagerFrame:SelectSystemFrame(MultiBarBottomLeft)
-EditModePlus.Set("Minimap", "alpha", 0.5)
+EditModePlus.Settings.Set("Minimap", "alpha", 0.5)
 EditModeManagerFrame:ExitEditMode()
 SlashCmdList.EDITMODEPLUS("")
 ''')

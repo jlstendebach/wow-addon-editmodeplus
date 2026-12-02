@@ -10,6 +10,8 @@
 local _, ns = ...
 local EditModePlus = ns.EditModePlus
 local L = EditModePlus.L
+local Paths = EditModePlus.Paths
+local Settings = EditModePlus.Settings
 local SafeCall = EditModePlus.SafeCall
 local Controls = EditModePlus.Controls
 
@@ -75,7 +77,7 @@ local resetButton = Controls.Button(panel, L.RESET_TO_DEFAULT, 200)
 resetButton:SetPoint("BOTTOM", 0, 16)
 resetButton:SetScript("OnClick", function()
     local path = controls and controls:GetTarget()
-    if path then EditModePlus.Clear(path) end
+    if path then Settings.Clear(path) end
 end)
 
 -- Space below and above `anchor`, in `frame`'s units, or nil if unknown.
@@ -141,7 +143,7 @@ end
 local function RefreshPanel()
     if not panel:IsShown() then return end
     local path = controls:GetTarget()
-    resetButton:SetEnabled(path ~= nil and EditModePlus.GetEntry(path) ~= nil)
+    resetButton:SetEnabled(path ~= nil and Settings.GetEntry(path) ~= nil)
     if controls:IsShown() then controls:Refresh() end
     UpdateHeight()
     EditModePlus.Picker:RefreshHighlight()
@@ -171,7 +173,7 @@ function EM.ShowDocked(systemFrame)
     mode = "docked"
     EditModePlus.Picker:ClearHighlight()
     local name = SafeCall(systemFrame, "GetSystemName") or SafeCall(systemFrame, "GetDebugName")
-    SetPanelTarget(EditModePlus.GetPath(systemFrame), name)
+    SetPanelTarget(Paths.GetPath(systemFrame), name)
 end
 
 -- Shows the panel on its own for something picked with "Pick any frame".
@@ -182,7 +184,7 @@ function EM.ShowFree(path)
     end
     mode = "free"
     SetPanelTarget(path)
-    EditModePlus.Picker:Highlight(EditModePlus.Resolve(path))
+    EditModePlus.Picker:Highlight(Paths.Resolve(path))
 end
 
 function EM.GetTarget()

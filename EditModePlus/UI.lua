@@ -6,6 +6,8 @@
 local _, ns = ...
 local EditModePlus = ns.EditModePlus
 local L = EditModePlus.L
+local Paths = EditModePlus.Paths
+local Settings = EditModePlus.Settings
 local Controls = EditModePlus.Controls
 
 local UI = {}
@@ -108,7 +110,7 @@ addBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
 local function EditTyped()
     local text = strtrim(addBox:GetText() or "")
     if text == "" then return end
-    if not EditModePlus.Resolve(text) then
+    if not Paths.Resolve(text) then
         EditModePlus.Print(L.NOT_FOUND:format(text))
         return
     end
@@ -193,10 +195,10 @@ local resetButton = Controls.Button(frame, L.RESET, 80)
 resetButton:SetPoint("LEFT", showButton, "RIGHT", 6, 0)
 
 showButton:SetScript("OnClick", function()
-    EditModePlus.Picker:Flash(selected and EditModePlus.Resolve(selected))
+    EditModePlus.Picker:Flash(selected and Paths.Resolve(selected))
 end)
 resetButton:SetScript("OnClick", function()
-    if selected then EditModePlus.Clear(selected) end
+    if selected then Settings.Clear(selected) end
 end)
 
 ---------------------------------------------------------------------------
@@ -216,7 +218,7 @@ StaticPopupDialogs["EDITMODEPLUS_RESET_ALL"] = {
     button2 = NO,
     OnAccept = function()
         selected = nil
-        EditModePlus.ClearAll()
+        Settings.ClearAll()
     end,
     timeout = 0,
     whileDead = true,
@@ -232,7 +234,7 @@ end)
 ---------------------------------------------------------------------------
 
 function UI:RefreshList()
-    local paths = EditModePlus.GetSortedPaths()
+    local paths = Settings.GetSortedPaths()
     scroll = Clamp(scroll, 0, math.max(0, #paths - ROWS))
     for i = 1, ROWS do
         local row = rows[i]
@@ -274,8 +276,8 @@ function UI:RefreshDetail()
     if controls:GetTarget() ~= selected then controls:SetTarget(selected) else controls:Refresh() end
     showButton:ClearAllPoints()
     showButton:SetPoint("TOPLEFT", controls, "BOTTOMLEFT", 0, -8)
-    showButton:SetEnabled(EditModePlus.Resolve(selected) ~= nil)
-    resetButton:SetEnabled(EditModePlus.GetEntry(selected) ~= nil)
+    showButton:SetEnabled(Paths.Resolve(selected) ~= nil)
+    resetButton:SetEnabled(Settings.GetEntry(selected) ~= nil)
     frame:SetHeight(-detailTop + 24 + controls:GetHeight() + 8 + 22 + 60)
 end
 
@@ -284,11 +286,11 @@ function UI:Refresh()
     local layoutName = EditModePlus.EditModeWatcher.LayoutName()
     local parts = {}
     if layoutName then parts[1] = L.LAYOUT:format(layoutName) end
-    if EditModePlus.HasUnsavedChanges() then
+    if Settings.HasUnsavedChanges() then
         parts[#parts + 1] = L.UNSAVED
     end
     layoutText:SetText(table.concat(parts, "  ·  "))
-    if EditModePlus.IsEditMode() then
+    if Settings.IsEditMode() then
         footer:SetText(L.FOOTER_EDIT_MODE)
     else
         footer:SetText(L.FOOTER_COMBAT)
@@ -300,7 +302,7 @@ end
 -- Selects a path (it doesn't need to have changes yet) and scrolls to it.
 function UI:Select(path)
     selected = path
-    local paths = EditModePlus.GetSortedPaths()
+    local paths = Settings.GetSortedPaths()
     local i = IndexOf(paths, path)
     if i then
         if i <= scroll then scroll = i - 1 end
@@ -341,10 +343,8 @@ SlashCmdList.EDITMODEPLUS = function(msg)
     if msg == "pick" then
         pickButton:Click()
     elseif msg == "debug" then
-        if EditModePlus.db then
-            EditModePlus.db.debug = not EditModePlus.db.debug
-            EditModePlus.Print(EditModePlus.db.debug and L.DEBUG_ON or L.DEBUG_OFF)
-        end
+        local on = Settings.ToggleDebug()
+        if on ~= nil then EditModePlus.Print(on and L.DEBUG_ON or L.DEBUG_OFF) end
     else
         UI:Toggle()
     end
@@ -355,7 +355,9 @@ function EditModePlus_OnAddonCompartmentClick()
 end
 
 -- Options > AddOns entry that opens the window.
-if Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory then
+-- The game's Settings, not the addon's (this file's Settings).
+local GameSettings = _G.Settings
+if GameSettings and GameSettings.RegisterCanvasLayoutCategory and GameSettings.RegisterAddOnCategory then
     local panel = CreateFrame("Frame")
     local heading = Controls.Label(panel, "GameFontNormalLarge", L.ADDON_NAME)
     heading:SetPoint("TOPLEFT", 16, -16)
@@ -371,6 +373,6 @@ if Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOn
         if SettingsPanel and SettingsPanel:IsShown() and HideUIPanel then HideUIPanel(SettingsPanel) end
         frame:Show()
     end)
-    local okCategory, category = pcall(Settings.RegisterCanvasLayoutCategory, panel, L.ADDON_NAME)
-    if okCategory and category then pcall(Settings.RegisterAddOnCategory, category) end
+    local okCategory, category = pcall(GameSettings.RegisterCanvasLayoutCategory, panel, L.ADDON_NAME)
+    if okCategory and category then pcall(GameSettings.RegisterAddOnCategory, category) end
 end

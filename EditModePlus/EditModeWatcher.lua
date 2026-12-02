@@ -11,6 +11,9 @@
 local _, ns = ...
 local EditModePlus = ns.EditModePlus
 local L = EditModePlus.L
+local Paths = EditModePlus.Paths
+local Settings = EditModePlus.Settings
+local Frames = EditModePlus.Frames
 local SafeCall = EditModePlus.SafeCall
 local Events = EditModePlus.Events
 
@@ -65,7 +68,7 @@ end
 -- The active layout's settings, once its key is known.
 local function SwitchToLayout()
     local key = KeyForInfo(ActiveLayoutInfo())
-    if key and key ~= EditModePlus.GetProfileKey() then EditModePlus.SetProfile(key) end
+    if key and key ~= Settings.GetProfileKey() then Settings.SetProfile(key) end
     return key
 end
 
@@ -83,10 +86,10 @@ end
 
 local function SyncProfile()
     local key = KeyForInfo(ActiveLayoutInfo())
-    if key and key ~= EditModePlus.GetProfileKey() then
-        EditModePlus.SetProfile(key)
+    if key and key ~= Settings.GetProfileKey() then
+        Settings.SetProfile(key)
     else
-        EditModePlus.ApplyAll()
+        Frames.ApplyAll()
     end
     if not key and ActiveLayoutInfo() and not retrying then
         retrying = true
@@ -102,8 +105,8 @@ end
 -- ours too; clicking them runs Blizzard's normal handlers, which we hook.
 local function SyncButtons()
     local mgr = EditModeManagerFrame
-    if not mgr or not EditModePlus.IsEditMode() then return end
-    local enable = EditModePlus.HasUnsavedChanges() or SafeCall(mgr, "HasActiveChanges") or false
+    if not mgr or not Settings.IsEditMode() then return end
+    local enable = Settings.HasUnsavedChanges() or SafeCall(mgr, "HasActiveChanges") or false
     if mgr.SaveChangesButton then mgr.SaveChangesButton:SetEnabled(enable and true or false) end
     if mgr.RevertAllChangesButton then mgr.RevertAllChangesButton:SetEnabled(enable and true or false) end
 end
@@ -119,8 +122,8 @@ StaticPopupDialogs["EDITMODEPLUS_UNSAVED_CHANGES"] = {
     text = L.UNSAVED_ON_EXIT,
     button1 = SAVE or L.SAVE,
     button2 = L.DISCARD,
-    OnAccept = function() EditModePlus.CommitStaged() end,
-    OnCancel = function() EditModePlus.DiscardStaged() end,
+    OnAccept = function() Settings.CommitStaged() end,
+    OnCancel = function() Settings.DiscardStaged() end,
     timeout = 0,
     whileDead = true,
     hideOnEscape = false,
@@ -128,19 +131,19 @@ StaticPopupDialogs["EDITMODEPLUS_UNSAVED_CHANGES"] = {
 }
 
 local function OnEnter()
-    EditModePlus.SetEditMode(true)
+    if Settings.SetEditMode(true) then Frames.ApplyAll() end
     Events.Send("EditModeEntered")
     SyncButtons()
 end
 
 local function OnExit()
     Events.Send("EditModeExited")
-    EditModePlus.SetEditMode(false)
-    if EditModePlus.HasUnsavedChanges() then
+    if Settings.SetEditMode(false) then Frames.ApplyAll() end
+    if Settings.HasUnsavedChanges() then
         -- Blizzard already reverted its own changes; ours wait for an answer.
         StaticPopup_Show("EDITMODEPLUS_UNSAVED_CHANGES")
     else
-        EditModePlus.DiscardStaged()
+        Settings.DiscardStaged()
     end
 end
 
@@ -163,24 +166,23 @@ local function Init()
 
     hook("RevertAllChanges", function(self)
         -- Exiting Edit Mode reverts too; that case is handled in OnExit.
-        if SafeCall(self, "IsEditModeActive") then EditModePlus.DiscardStaged() end
+        if SafeCall(self, "IsEditModeActive") then Settings.DiscardStaged() end
     end)
 
     -- The dialog's own Revert Changes button reverts our edits to that system too.
     hook("RevertSystemChanges", function(_, systemFrame)
-        local path = EditModePlus.GetPath(systemFrame)
-        if path then EditModePlus.RevertPath(path) end
+        local path = Paths.GetPath(systemFrame)
+        if path then Settings.RevertPath(path) end
     end)
 
     hook("ShowNewLayoutDialog", function(_, layoutInfo)
         -- A new layout starts as a copy of the one it's made from, including
         -- unsaved EditModePlus changes when that's the active layout.
         local source = KeyForInfo(layoutInfo or ActiveLayoutInfo())
-        if source == EditModePlus.GetProfileKey() then
-            copyFrom = EditModePlus.CopyEntries(EditModePlus.GetEntries())
+        if source == Settings.GetProfileKey() then
+            copyFrom = Settings.CopyEntries(Settings.GetEntries())
         else
-            local profile = source and EditModePlus.db.profiles[source]
-            copyFrom = EditModePlus.CopyEntries(profile and profile.entries)
+            copyFrom = Settings.CopyEntries(Settings.EntriesOf(source))
         end
     end)
     hook("MakeNewLayout", function(self, _, layoutType, layoutName)
@@ -190,7 +192,7 @@ local function Init()
             if info.layoutType == layoutType and info.layoutName == layoutName then created = true end
         end
         if copyFrom and created then
-            EditModePlus.CopyProfile(copyFrom, EditModeWatcher.LayoutKey(layoutType, layoutName))
+            Settings.CopyProfile(copyFrom, EditModeWatcher.LayoutKey(layoutType, layoutName))
         end
         copyFrom = nil
     end)
@@ -201,7 +203,7 @@ local function Init()
     hook("RenameLayout", function(self, layoutIndex, layoutName)
         local info = self.layoutInfo and self.layoutInfo.layouts and self.layoutInfo.layouts[layoutIndex]
         if renameFromKey and info then
-            EditModePlus.RenameProfile(renameFromKey, EditModeWatcher.LayoutKey(info.layoutType, layoutName))
+            Settings.RenameProfile(renameFromKey, EditModeWatcher.LayoutKey(info.layoutType, layoutName))
         end
         renameFromKey = nil
     end)
@@ -210,7 +212,7 @@ local function Init()
         deleteKey = KeyForInfo(layoutInfo)
     end)
     hook("DeleteLayout", function()
-        if deleteKey then EditModePlus.DeleteProfile(deleteKey) end
+        if deleteKey then Settings.DeleteProfile(deleteKey) end
         deleteKey = nil
     end)
 
@@ -219,7 +221,7 @@ local function Init()
     if EventRegistry and EventRegistry.RegisterCallback then
         EventRegistry:RegisterCallback("EditMode.Enter", OnEnter, EditModeWatcher)
         EventRegistry:RegisterCallback("EditMode.Exit", OnExit, EditModeWatcher)
-        EventRegistry:RegisterCallback("EditMode.SavedLayouts", function() EditModePlus.CommitStaged() end, EditModeWatcher)
+        EventRegistry:RegisterCallback("EditMode.SavedLayouts", function() Settings.CommitStaged() end, EditModeWatcher)
         EventRegistry:RegisterCallback("EditMode.NewLayoutCancel", function() copyFrom = nil end, EditModeWatcher)
     end
 

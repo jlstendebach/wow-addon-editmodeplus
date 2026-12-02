@@ -5,6 +5,9 @@
 local _, ns = ...
 local EditModePlus = ns.EditModePlus
 local L = EditModePlus.L
+local Paths = EditModePlus.Paths
+local Settings = EditModePlus.Settings
+local Frames = EditModePlus.Frames
 local SafeCall = EditModePlus.SafeCall
 
 local Controls = {}
@@ -146,7 +149,7 @@ end
 
 -- One line for the overview's list: what's changed, and whether it's applied.
 function Controls.Summary(path)
-    local e = EditModePlus.GetEntry(path) or {}
+    local e = Settings.GetEntry(path) or {}
     local parts = {}
     if e.visibility == "hide" then parts[#parts + 1] = L.SUMMARY_HIDDEN end
     if e.visibility == "show" then parts[#parts + 1] = L.SUMMARY_SHOWN end
@@ -159,7 +162,7 @@ function Controls.Summary(path)
         local value = e[spec.field]
         if value ~= nil and spec.summary then parts[#parts + 1] = spec.summary(value) end
     end
-    local status = EditModePlus.GetStatus(path)
+    local status = Frames.GetStatus(path)
     if status == "missing" then parts[#parts + 1] = L.SUMMARY_NOT_LOADED end
     if status == "pending" then parts[#parts + 1] = L.SUMMARY_AFTER_COMBAT end
     return table.concat(parts, ", ")
@@ -172,11 +175,11 @@ function Controls.Create(parent, onSelectPath)
     c:SetSize(Controls.WIDTH, 1)
     local path
 
-    local function Entry() return path and EditModePlus.GetEntry(path) or {} end
-    local function Obj() return path and EditModePlus.Resolve(path) end
-    local function Live() local o = Obj(); return o and EditModePlus.Describe(o) or {} end
+    local function Entry() return path and Settings.GetEntry(path) or {} end
+    local function Obj() return path and Paths.Resolve(path) end
+    local function Live() local o = Obj(); return o and Frames.Describe(o) or {} end
     local function Set(key, value)
-        if path then EditModePlus.Set(path, key, value) end
+        if path then Settings.Set(path, key, value) end
     end
 
     -- Visibility
@@ -263,8 +266,8 @@ function Controls.Create(parent, onSelectPath)
     local parentButton = Button(c, L.EDIT_PARENT, 170)
     parentButton:SetScript("OnClick", function()
         local obj = Obj()
-        local parentObj = obj and EditModePlus.GetParentOf(obj)
-        local parentPath = parentObj and EditModePlus.GetPath(parentObj)
+        local parentObj = obj and Paths.GetParentOf(obj)
+        local parentPath = parentObj and Paths.GetPath(parentObj)
         if parentPath and onSelectPath then
             onSelectPath(parentPath)
         else
@@ -360,7 +363,7 @@ function Controls.Create(parent, onSelectPath)
             sublevelSlider:SetValueQuiet(e.sublevel or live.sublevel or 0)
             notes[#notes + 1] = L.HINT_LAYER
         end
-        if EditModePlus.IsEditMode() then
+        if Settings.IsEditMode() then
             local floor = math.floor(EditModePlus.GHOST_ALPHA * 100 + 0.5)
             if e.visibility == "hide" then
                 notes[#notes + 1] = L.HINT_GHOST_HIDDEN:format(floor)
@@ -370,7 +373,7 @@ function Controls.Create(parent, onSelectPath)
         end
         if path and not obj then
             notes[#notes + 1] = L.HINT_NOT_LOADED
-        elseif path and EditModePlus.GetStatus(path) == "pending" then
+        elseif path and Frames.GetStatus(path) == "pending" then
             notes[#notes + 1] = L.HINT_LOCKED
         end
         hint:SetText(table.concat(notes, "\n"))

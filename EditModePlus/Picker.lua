@@ -5,6 +5,8 @@
 local _, ns = ...
 local EditModePlus = ns.EditModePlus
 local L = EditModePlus.L
+local Paths = EditModePlus.Paths
+local Frames = EditModePlus.Frames
 local SafeCall = EditModePlus.SafeCall
 
 local Picker = {}
@@ -198,7 +200,7 @@ end
 ---------------------------------------------------------------------------
 
 local function DepthText(obj)
-    local d = EditModePlus.Describe(obj)
+    local d = Frames.Describe(obj)
     if d.kind == "frame" then
         return L.PICK_FRAME_DEPTH:format(d.objectType or "Frame", d.strata or "?", d.level or "?")
     end
@@ -222,7 +224,7 @@ local function Render()
     local lines = {}
     if c then
         PlaceBox(c.obj)
-        local path = EditModePlus.GetPath(c.obj)
+        local path = Paths.GetPath(c.obj)
         if path then
             lines[1] = "|cff66ccff" .. path .. "|r"
         else
@@ -273,7 +275,7 @@ overlay:SetScript("OnMouseDown", function(_, button)
     end
     local c = stack[index]
     if not c then return end
-    local path = EditModePlus.GetPath(c.obj)
+    local path = Paths.GetPath(c.obj)
     if not path then
         EditModePlus.Print(L.PICKED_UNNAMED)
         return
@@ -328,7 +330,7 @@ end
 -- Path of the candidate under the cursor (for tests and debugging).
 function Picker:Current()
     local c = stack[index]
-    return c and (EditModePlus.GetPath(c.obj) or SafeCall(c.obj, "GetDebugName"))
+    return c and (Paths.GetPath(c.obj) or SafeCall(c.obj, "GetDebugName"))
 end
 
 function Picker:IsActive()

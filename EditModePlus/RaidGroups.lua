@@ -17,6 +17,7 @@
 local _, ns = ...
 local EditModePlus = ns.EditModePlus
 local L = EditModePlus.L
+local Settings = EditModePlus.Settings
 local SafeCall = EditModePlus.SafeCall
 
 local RaidGroups = {}
@@ -24,6 +25,7 @@ EditModePlus.RaidGroups = RaidGroups
 
 RaidGroups.PATH = "CompactRaidFrameContainer"
 RaidGroups.FIELD = "groupsPerLine"
+Settings.AddField(RaidGroups.FIELD)
 RaidGroups.MAX_GROUPS = 8
 
 local driver              -- secure frame that re-wraps groups in combat (below)
@@ -37,7 +39,7 @@ end
 
 -- Groups per line, or nil for Blizzard's single line.
 function RaidGroups.GetPerLine()
-    local e = EditModePlus.GetEntry(RaidGroups.PATH)
+    local e = Settings.GetEntry(RaidGroups.PATH)
     return e and e[RaidGroups.FIELD]
 end
 

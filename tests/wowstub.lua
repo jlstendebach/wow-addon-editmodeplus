@@ -301,6 +301,12 @@ function IsShiftKeyDown() return false end
 SlashCmdList = {}
 YES, NO = "Yes", "No"
 stub.printed = {}
+-- The game's Settings panel: the pages under Options > AddOns.
+stub.categories = {}
+Settings = {
+  RegisterCanvasLayoutCategory = function(frame, name) return { frame = frame, name = name } end,
+  RegisterAddOnCategory = function(category) table.insert(stub.categories, category.name) end,
+}
 -- Errors the game would report (a listener's, say), as the client's error
 -- handler would show them.
 stub.errors = {}

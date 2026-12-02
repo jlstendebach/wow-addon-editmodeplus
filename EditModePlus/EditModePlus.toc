@@ -9,6 +9,9 @@
 
 Core.lua
 Events.lua
+Paths.lua
+Settings.lua
+Frames.lua
 Picker.lua
 Controls.lua
 RaidGroups.lua
