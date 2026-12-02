@@ -11,9 +11,12 @@
 
 local ADDON_NAME, ns = ...
 
+-- The addon's table, private to its files (each gets it from ns): no global,
+-- so no other addon or macro can reach into it (docs/architecture.md, rule
+-- 5). The only globals are what the game needs by name: the saved variables,
+-- the slash command, the addon compartment function and named frames.
 local EditModePlus = {}
 ns.EditModePlus = EditModePlus
-_G.EditModePlus = EditModePlus
 
 -- The text shown in game, in one place (CLAUDE.md, "Text"). Every string here
 -- is used somewhere; a test checks.

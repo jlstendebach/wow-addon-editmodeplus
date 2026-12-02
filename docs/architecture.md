@@ -216,7 +216,9 @@ lands.
       printed it with `/emp debug` on.
    2. **Done (2026-12-02).** All in-game text in the `L` table in
       `Core.lua` (77 strings), with a test that every one is used.
-   3. no global `EditModePlus`;
+   3. **Done (2026-12-02).** No global `EditModePlus`. Every file already
+      took the addon's table from `ns`; only the global itself went. The
+      tests' loader hands them the table instead.
    4. no calls up and no loop: Frame settings gets an extension point for
       Raid groups' row, Core gets an Edit Mode watcher that sends the
       layout, Save and Revert as events, and the overview and the panel stop
@@ -243,6 +245,10 @@ commits finds the one that broke it.
   the bar above Edit Mode, the picker's tooltip, the overview window (its
   list, counts, footer, Reset all's question), the unsaved-changes question
   on leaving Edit Mode, `/emp debug`, and the Options > AddOns page.
+- **Step 5.3, no global:** the addon loads with no Lua errors (any file that
+  still used the global would fail at once); `/emp`, the addon compartment
+  entry and Options > AddOns open the overview. `/run print(EditModePlus)`
+  prints `nil`.
 
 ## Choices made along the way
 

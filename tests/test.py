@@ -56,8 +56,9 @@ def client(before_load="", track_globals=False):
     for name in FILES:
         loader((ADDON / name).read_text(), "@" + name)("EditModePlus", ns)
     ADDED_GLOBALS.update(set(lua.eval(names).values()) - before)
-    # The tests' handle on the addon.
-    lua.globals().EditModePlus = ns.EditModePlus
+    # The tests' handle on the addon. The game has no such global: the addon
+    # keeps its table private (ns).
+    lua.execute("return function(t) rawset(_G, 'EditModePlus', t) end")(ns.EditModePlus)
     lua.execute('''
         __stub.Fire("ADDON_LOADED", "EditModePlus")
         __stub.Fire("PLAYER_LOGIN")
@@ -551,9 +552,9 @@ unused = [k for k in keys if not re.search(r"L\.%s\b" % k, sources)]
 check("every string in L is used" + (" (unused: %s)" % ", ".join(unused) if unused else ""), keys and not unused)
 
 # --- Globals -------------------------------------------------------------------------
-# The addon's globals are only what the game needs by name: the saved
-# variables, the slash command, the addon compartment function and named
-# frames; and (until it goes) the addon's own table. Set at load or later.
+# No global table: the addon's own is private (rule 5). Its globals are only
+# what the game needs by name: the saved variables, the slash command, the
+# addon compartment function and named frames. Set at load or later.
 run, ev = client(track_globals=True)
 run('''
 EditModeManagerFrame:EnterEditMode()
@@ -563,7 +564,8 @@ EditModeManagerFrame:ExitEditMode()
 SlashCmdList.EDITMODEPLUS("")
 ''')
 made = set(ev("__newglobals").values()) | ADDED_GLOBALS
-stray = sorted(g for g in made if g not in ("EditModePlus", "EditModePlusDB", "EditModePlus_OnAddonCompartmentClick")
+check("the addon defines no global EditModePlus", "EditModePlus" not in made)
+stray = sorted(g for g in made if g not in ("EditModePlusDB", "EditModePlus_OnAddonCompartmentClick")
                and not re.match(r"^SLASH_EDITMODEPLUS\d$", g) and not re.match(r"^EditModePlus[A-Z]\w*$", g))
 check("no Lua errors along the way", ev("#__stub.errors") == 0)
 check("its only globals are saved variables, the slash command, the compartment function and named frames"
