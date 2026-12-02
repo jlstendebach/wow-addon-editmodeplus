@@ -75,8 +75,10 @@ global.
    lower layer. Nothing calls up.
 2. **Across only through an API, never in a circle.** One feature may call
    another feature's public API. Feature-to-feature calls must not form a
-   loop. Allowed today: none. A new one needs a line here, and must not
-   close a loop.
+   loop. Allowed today:
+   - Edit Mode panel → Overview (the bar's All changes button opens it)
+
+   A new one needs a line here, and must not close a loop.
 3. **News goes up as events.** When a lower layer needs to tell others
    something (the settings changed, Edit Mode opened, the layout switched),
    it sends an event on the bus. The sender doesn't know or care who
@@ -133,6 +135,8 @@ plain values (paths, layout keys), never a module's internal tables.
 |---|---|---|---|
 | `SettingsChanged` | Core | a path, or none | the settings in effect changed: one object's, or all of them (another layout, Save, Revert, a layout renamed) |
 | `SettingsApplied` | Core; Raid groups | none | the same settings were applied again (Edit Mode opened or closed, a loading screen, another addon loaded, combat ended): what's applied, waiting for combat or not loaded may have changed |
+| `EditModeEntered` | Core (Edit Mode watcher) | none | Edit Mode opened (after settings started staging) |
+| `EditModeExited` | Core (Edit Mode watcher) | none | Edit Mode closed (before staged settings are kept or dropped) |
 
 Add an event here when you add one; a listener for an event that isn't in
 this table is a mistake.
@@ -219,10 +223,17 @@ lands.
    3. **Done (2026-12-02).** No global `EditModePlus`. Every file already
       took the addon's table from `ns`; only the global itself went. The
       tests' loader hands them the table instead.
-   4. no calls up and no loop: Frame settings gets an extension point for
-      Raid groups' row, Core gets an Edit Mode watcher that sends the
-      layout, Save and Revert as events, and the overview and the panel stop
-      calling each other;
+   4. **Done (2026-12-02).** No calls up and no loop. The settings block
+      has an extension point (`Controls.AddRow`): Raid groups adds its Wrap
+      groups row, hints and overview summary itself, and the block no
+      longer knows it. Following Edit Mode's layouts, Save and Revert, the
+      unsaved-changes question and enabling Save moved from the panel into
+      Core as `EditModeWatcher.lua`, which sends `EditModeEntered` and
+      `EditModeExited`; the panel keeps its own windows. The overview asks
+      Core for the layout's name, so only the panel calls the overview.
+      Load order: `Controls.lua` now loads before `RaidGroups.lua` (it
+      registers nothing with the game), and the watcher loads last, where
+      its code was.
    5. `Core.lua` split into Settings (the saved data), Frames (applying and
       the hooks) and Paths;
    6. test-only helpers under `Module._test`;
@@ -249,6 +260,15 @@ commits finds the one that broke it.
   still used the global would fail at once); `/emp`, the addon compartment
   entry and Options > AddOns open the overview. `/run print(EditModePlus)`
   prints `nil`.
+- **Step 5.4, no cycles:** restart WoW (a file was added). The raid frames'
+  panel has Wrap groups and its hints (needs Separate Groups; "start a new
+  row/column"); other frames don't. The overview lists a raid wrap ("wrap
+  after 4") and shows the layout's name. Entering Edit Mode shows the bar;
+  leaving hides it and the panel. Layouts: switch, make a new one from a
+  preset and from your own, rename, delete; each keeps its settings. Save,
+  Revert All Changes, a system's Revert Changes, and leaving with unsaved
+  changes (the question, then Save or Discard). Save and Revert enable for
+  our changes alone.
 
 ## Choices made along the way
 

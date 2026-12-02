@@ -10,7 +10,8 @@
 Core.lua
 Events.lua
 Picker.lua
-RaidGroups.lua
 Controls.lua
+RaidGroups.lua
 UI.lua
 EditMode.lua
+EditModeWatcher.lua

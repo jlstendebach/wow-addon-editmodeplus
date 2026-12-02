@@ -70,7 +70,7 @@ def client(before_load="", track_globals=False):
 
 # --- Loading -------------------------------------------------------------------
 run, ev = client()
-check("files loaded in toc order", FILES == ["Core.lua", "Events.lua", "Picker.lua", "RaidGroups.lua", "Controls.lua", "UI.lua", "EditMode.lua"])
+check("files loaded in toc order", FILES == ["Core.lua", "Events.lua", "Picker.lua", "Controls.lua", "RaidGroups.lua", "UI.lua", "EditMode.lua", "EditModeWatcher.lua"])
 on_disk = sorted(f.relative_to(ADDON).as_posix() for f in ADDON.rglob("*.lua"))
 check("the .toc loads every file in the addon's folder, and only those", on_disk == sorted(FILES))
 # The README's file list has every file, and only those.
@@ -459,6 +459,11 @@ check("panel hidden on exit", not ev("EditModePlusPanel:IsShown()"))
 
 # --- Controls: dropdowns drive settings --------------------------------------
 run, ev = client()
+run('SlashCmdList.EDITMODEPLUS("")')
+check("the overview says which layout it shows", ev('(function() for _, r in ipairs({EditModePlusFrame:GetRegions()}) do if r.__text == "Layout: Josten" then return true end end end)()'))
+run('EditModePlus.Set("CompactRaidFrameContainer", "groupsPerLine", 4)')
+check("the overview lists a feature's own setting", "wrap after 4" in ev('EditModePlus.Controls.Summary("CompactRaidFrameContainer")'))
+run('EditModePlus.Clear("CompactRaidFrameContainer")')
 run('EditModePlus.UI:Select("MultiBarBottomLeft")')
 picked = run('''
 -- Find the visibility dropdown of the overview's controls: first menu with "Hidden".

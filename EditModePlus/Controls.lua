@@ -129,6 +129,42 @@ local VISIBILITY = {
 
 local function PercentText(v) return ("%d%%"):format(v) end
 
+-- Rows features add for settings of their own (Raid groups' Wrap groups), so
+-- the block never calls up into a feature (docs/architecture.md). A row edits
+-- one field of the entry with a dropdown. Its spec:
+--   label, field
+--   offText: the first choice's text, which saves nothing (default L.DEFAULT)
+--   options(): the other choices, { { value =, text = }, ... }
+--   appliesTo(path): whether the row shows for this frame
+--   notes(entry): hint lines while it shows (optional)
+--   summary(value): how the overview's list shows the setting (optional)
+local extensions = {}
+
+function Controls.AddRow(spec)
+    extensions[#extensions + 1] = spec
+end
+
+-- One line for the overview's list: what's changed, and whether it's applied.
+function Controls.Summary(path)
+    local e = EditModePlus.GetEntry(path) or {}
+    local parts = {}
+    if e.visibility == "hide" then parts[#parts + 1] = L.SUMMARY_HIDDEN end
+    if e.visibility == "show" then parts[#parts + 1] = L.SUMMARY_SHOWN end
+    if e.alpha then parts[#parts + 1] = ("%d%%"):format(math.floor(e.alpha * 100 + 0.5)) end
+    if e.strata then parts[#parts + 1] = e.strata end
+    if e.level then parts[#parts + 1] = L.SUMMARY_LEVEL:format(e.level) end
+    if e.layer then parts[#parts + 1] = e.layer end
+    if e.sublevel then parts[#parts + 1] = L.SUMMARY_SUBLEVEL:format(e.sublevel) end
+    for _, spec in ipairs(extensions) do
+        local value = e[spec.field]
+        if value ~= nil and spec.summary then parts[#parts + 1] = spec.summary(value) end
+    end
+    local status = EditModePlus.GetStatus(path)
+    if status == "missing" then parts[#parts + 1] = L.SUMMARY_NOT_LOADED end
+    if status == "pending" then parts[#parts + 1] = L.SUMMARY_AFTER_COMBAT end
+    return table.concat(parts, ", ")
+end
+
 -- onSelectPath(path) is called when the block asks to edit another object
 -- (its parent frame).
 function Controls.Create(parent, onSelectPath)
@@ -220,20 +256,6 @@ function Controls.Create(parent, onSelectPath)
         Set("sublevel", v ~= Live().sublevel and v or nil)
     end)
 
-    -- Wrap groups (raid frames only)
-    local RaidGroups = EditModePlus.RaidGroups
-    local wrapRow = Row(c, L.WRAP_GROUPS)
-    local wrapDropdown = Dropdown(wrapRow,
-        function()
-            local opts = { { value = DEFAULT, text = L.OFF } }
-            for n = 1, RaidGroups.MAX_GROUPS - 1 do
-                opts[#opts + 1] = { value = n, text = n == 1 and L.WRAP_AFTER_ONE or L.WRAP_AFTER:format(n) }
-            end
-            return opts
-        end,
-        function() return Entry()[RaidGroups.FIELD] or DEFAULT end,
-        function(v) Set(RaidGroups.FIELD, v ~= DEFAULT and v or nil) end)
-
     local hint = Label(c, "GameFontHighlightSmall")
     hint:SetWidth(Controls.WIDTH)
     hint:SetTextColor(0.65, 0.65, 0.65)
@@ -250,7 +272,36 @@ function Controls.Create(parent, onSelectPath)
         end
     end)
 
-    local allRows = { visRow, alphaRow, strataRow, levelRow, wrapRow, layerRow, sublevelRow }
+    local allRows = { visRow, alphaRow, strataRow, levelRow, layerRow, sublevelRow }
+
+    -- Features' rows, made the first time they're needed.
+    local extraRows = {}  -- spec -> { row =, dropdown = }
+    local function ExtraRow(spec)
+        local x = extraRows[spec]
+        if not x then
+            local row = Row(c, spec.label)
+            local dropdown = Dropdown(row,
+                function()
+                    local opts = { { value = DEFAULT, text = spec.offText or L.DEFAULT } }
+                    for _, o in ipairs(spec.options()) do opts[#opts + 1] = o end
+                    return opts
+                end,
+                function() return Entry()[spec.field] or DEFAULT end,
+                function(v) Set(spec.field, v ~= DEFAULT and v or nil) end)
+            x = { row = row, dropdown = dropdown }
+            extraRows[spec] = x
+            allRows[#allRows + 1] = row
+        end
+        return x
+    end
+    local function ExtraSpecs(kind)
+        local specs = {}
+        if kind ~= "frame" or not path then return specs end
+        for _, spec in ipairs(extensions) do
+            if spec.appliesTo(path) then specs[#specs + 1] = spec end
+        end
+        return specs
+    end
 
     -- Shows the rows that apply and stacks them; sets the block's height.
     local function Layout(rows, showParentButton)
@@ -286,7 +337,7 @@ function Controls.Create(parent, onSelectPath)
     function c:Refresh()
         local e, obj, live = Entry(), Obj(), Live()
         local kind = live.kind or ((e.layer or e.sublevel) and "region" or "frame")
-        local isRaid = kind == "frame" and RaidGroups.IsContainer(path)
+        local specs = ExtraSpecs(kind)
 
         visDropdown:Refresh()
         alphaSlider:SetValueQuiet(math.floor((e.alpha or 1) * 100 + 0.5))
@@ -300,17 +351,9 @@ function Controls.Create(parent, onSelectPath)
             end
             levelReset:SetEnabled(e.level ~= nil)
             notes[#notes + 1] = L.HINT_STRATA
-            if isRaid then
-                wrapDropdown:Refresh()
-                local perLine = e[RaidGroups.FIELD]
-                if not RaidGroups.UsesSeparateGroups() then
-                    notes[#notes + 1] = L.HINT_WRAP_NEEDS_GROUPS
-                elseif RaidGroups.IsPending() then
-                    notes[#notes + 1] = L.HINT_WRAP_PENDING
-                elseif perLine then
-                    local hint = RaidGroups.WrapsIntoColumns() and L.HINT_WRAP_COLUMN or L.HINT_WRAP_ROW
-                    notes[#notes + 1] = hint:format(perLine + 1)
-                end
+            for _, spec in ipairs(specs) do
+                ExtraRow(spec).dropdown:Refresh()
+                for _, note in ipairs(spec.notes and spec.notes(e) or {}) do notes[#notes + 1] = note end
             end
         else
             layerDropdown:Refresh()
@@ -334,7 +377,7 @@ function Controls.Create(parent, onSelectPath)
 
         if kind == "frame" then
             local rows = { visRow, alphaRow, strataRow, levelRow }
-            if isRaid then rows[#rows + 1] = wrapRow end
+            for _, spec in ipairs(specs) do rows[#rows + 1] = ExtraRow(spec).row end
             Layout(rows, false)
         else
             Layout({ visRow, alphaRow, layerRow, sublevelRow }, obj ~= nil)

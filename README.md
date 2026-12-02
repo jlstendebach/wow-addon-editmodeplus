@@ -46,10 +46,11 @@ Files, in `EditModePlus/` (`docs/architecture.md` says how they may use each oth
 | `Core.lua` | The saved settings (per Edit Mode layout, staged while Edit Mode is open), paths, applying settings to frames and textures, and the hooks that keep them applied |
 | `Events.lua` | The events bus: how modules tell each other news without calling each other (`docs/architecture.md`) |
 | `Picker.lua` | The picker: outlines what's under the cursor, the mouse wheel steps through what's stacked there |
-| `RaidGroups.lua` | Wrapping raid groups onto several rows or columns, in and out of combat |
-| `Controls.lua` | The block of settings for one frame or texture, shared by the Edit Mode panel and the overview window |
+| `RaidGroups.lua` | Wrapping raid groups onto several rows or columns, in and out of combat, and its Wrap groups row |
+| `Controls.lua` | The block of settings for one frame or texture, shared by the Edit Mode panel and the overview window; features add rows of their own to it |
 | `UI.lua` | The overview window (`/emp`), the addon compartment entry and the Options > AddOns page |
-| `EditMode.lua` | The panel docked to Edit Mode's settings dialog, the toolbar above the Edit Mode window, and following Edit Mode's layouts, Save and Revert |
+| `EditMode.lua` | The panel docked to Edit Mode's settings dialog, and the bar above the Edit Mode window |
+| `EditModeWatcher.lua` | Settings following Edit Mode's layouts, Save and Revert; enabling Save and Revert for our changes; telling the rest of the addon when Edit Mode opens and closes |
 
 Saved data, for the whole account (`EditModePlusDB`):
 

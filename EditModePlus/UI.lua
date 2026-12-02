@@ -1,7 +1,7 @@
 -- EditModePlus overview window: every change in the current layout, plus a way to
 -- pick or type any frame and edit it outside Edit Mode. Opened with
 -- /editmodeplus (or /emp), the addon compartment, Options > AddOns, or the
--- "All changes" button under the Edit Mode window.
+-- "All changes" button above the Edit Mode window.
 
 local _, ns = ...
 local EditModePlus = ns.EditModePlus
@@ -139,23 +139,6 @@ local countText = Controls.Label(frame, "GameFontDisableSmall", "")
 countText:SetPoint("TOPRIGHT", list, "BOTTOMRIGHT", 0, -3)
 countText:SetJustifyH("RIGHT")
 
-local function Summary(path)
-    local e = EditModePlus.GetEntry(path) or {}
-    local parts = {}
-    if e.visibility == "hide" then parts[#parts + 1] = L.SUMMARY_HIDDEN end
-    if e.visibility == "show" then parts[#parts + 1] = L.SUMMARY_SHOWN end
-    if e.alpha then parts[#parts + 1] = ("%d%%"):format(math.floor(e.alpha * 100 + 0.5)) end
-    if e.strata then parts[#parts + 1] = e.strata end
-    if e.level then parts[#parts + 1] = L.SUMMARY_LEVEL:format(e.level) end
-    if e.layer then parts[#parts + 1] = e.layer end
-    if e.sublevel then parts[#parts + 1] = L.SUMMARY_SUBLEVEL:format(e.sublevel) end
-    if e.groupsPerLine then parts[#parts + 1] = L.SUMMARY_WRAP:format(e.groupsPerLine) end
-    local status = EditModePlus.GetStatus(path)
-    if status == "missing" then parts[#parts + 1] = L.SUMMARY_NOT_LOADED end
-    if status == "pending" then parts[#parts + 1] = L.SUMMARY_AFTER_COMBAT end
-    return table.concat(parts, ", ")
-end
-
 local rows = {}
 for i = 1, ROWS do
     local row = CreateFrame("Button", nil, list)
@@ -257,7 +240,7 @@ function UI:RefreshList()
         if path then
             row.path = path
             row.name:SetText(path)
-            row.summary:SetText(Summary(path))
+            row.summary:SetText(Controls.Summary(path))
             row.selectedBg:SetShown(path == selected)
             row:Show()
         else
@@ -298,7 +281,7 @@ end
 
 function UI:Refresh()
     if not frame:IsShown() then return end
-    local layoutName = EditModePlus.EditMode and EditModePlus.EditMode.GetActiveLayoutName()
+    local layoutName = EditModePlus.EditModeWatcher.LayoutName()
     local parts = {}
     if layoutName then parts[1] = L.LAYOUT:format(layoutName) end
     if EditModePlus.HasUnsavedChanges() then

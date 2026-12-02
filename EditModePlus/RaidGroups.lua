@@ -16,6 +16,7 @@
 
 local _, ns = ...
 local EditModePlus = ns.EditModePlus
+local L = EditModePlus.L
 local SafeCall = EditModePlus.SafeCall
 
 local RaidGroups = {}
@@ -349,6 +350,33 @@ end
 if type(FlowContainer_DoLayout) == "function" then
     hooksecurefunc("FlowContainer_DoLayout", OnBlizzardLayout)
 end
+
+-- The Wrap groups row in the settings block, for the raid frame container.
+EditModePlus.Controls.AddRow({
+    label = L.WRAP_GROUPS,
+    field = RaidGroups.FIELD,
+    offText = L.OFF,
+    options = function()
+        local opts = {}
+        for n = 1, RaidGroups.MAX_GROUPS - 1 do
+            opts[#opts + 1] = { value = n, text = n == 1 and L.WRAP_AFTER_ONE or L.WRAP_AFTER:format(n) }
+        end
+        return opts
+    end,
+    appliesTo = RaidGroups.IsContainer,
+    notes = function(e)
+        local perLine = e[RaidGroups.FIELD]
+        if not RaidGroups.UsesSeparateGroups() then
+            return { L.HINT_WRAP_NEEDS_GROUPS }
+        elseif RaidGroups.IsPending() then
+            return { L.HINT_WRAP_PENDING }
+        elseif perLine then
+            local hint = RaidGroups.WrapsIntoColumns() and L.HINT_WRAP_COLUMN or L.HINT_WRAP_ROW
+            return { hint:format(perLine + 1) }
+        end
+    end,
+    summary = function(perLine) return L.SUMMARY_WRAP:format(perLine) end,
+})
 
 EditModePlus.Events.Listen("SettingsChanged", RaidGroups.Apply)
 EditModePlus.Events.Listen("SettingsApplied", RaidGroups.Apply)
