@@ -9,7 +9,7 @@ rem Stops without deploying if git fails, such as a merge conflict.
 cd /d "%~dp0"
 call :colors
 call :header update
-set "EMP_UPDATING=1"
+set "EDITMODEPLUS_UPDATING=1"
 
 git fetch --quiet origin --tags
 if errorlevel 1 goto :fetchfailed
@@ -62,7 +62,7 @@ exit /b
 
 :header
 echo.
-echo   %GOLD%%BOLD%[+] EDIT MODE PLUS%OFF%  %DIM%// %~1%OFF%
+echo   %GOLD%%BOLD%[*] EDIT MODE PLUS%OFF%  %DIM%// %~1%OFF%
 echo   %DIM%==============================================%OFF%
 echo.
 exit /b

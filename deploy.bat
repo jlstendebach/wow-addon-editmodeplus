@@ -14,7 +14,7 @@ rem parentheses in it, which would end a block early.
 
 call :colors
 rem update.bat prints its own header and calls this for the rest.
-if not defined EMP_UPDATING call :header deploy
+if not defined EDITMODEPLUS_UPDATING call :header deploy
 
 set "ADDONS="
 if exist "%~dp0deploy.local.bat" call "%~dp0deploy.local.bat"
@@ -132,7 +132,7 @@ exit /b
 
 :header
 echo.
-echo   %GOLD%%BOLD%[+] EDIT MODE PLUS%OFF%  %DIM%// %~1%OFF%
+echo   %GOLD%%BOLD%[*] EDIT MODE PLUS%OFF%  %DIM%// %~1%OFF%
 echo   %DIM%==============================================%OFF%
 echo.
 exit /b
