@@ -99,8 +99,10 @@ end
 
 -- Runs in Blizzard's restricted environment. In combat it may move the group
 -- frames but can only anchor them to "$parent" (the raid container), so it
--- places each wrapped group at a measured offset instead of anchoring it to
--- another group. Groups up to `perline` stay where Blizzard put them.
+-- places each wrapped group at a measured offset. Same grid as
+-- WrappedPositions below: groups up to `perline` stay where Blizzard put them;
+-- each later line starts past the tallest (or widest) group of the line
+-- before, in the same column (or row) as the first line.
 local SNIPPET = [[
     if name ~= "statehidden" and name ~= "perline" then return end
     local perLine = self:GetAttribute("perline")
@@ -113,30 +115,43 @@ local SNIPPET = [[
     local gap = self:GetAttribute("gap") or 0
     local intoColumns = self:GetAttribute("intocolumns")
 
-    local xs, tops, widths, heights = newtable(), newtable(), newtable(), newtable()
-    local n = 0
+    local groups, xs, tops, widths, heights = newtable(), newtable(), newtable(), newtable(), newtable()
+    local count = 0
     for i = 1, 8 do
         local g = self:GetFrameRef("group" .. i)
         if g and g:IsShown() then
             local left, bottom, width, height = g:GetRect()
             if not left then return end
-            n = n + 1
-            widths[n], heights[n] = width, height
-            local x, top = left - cLeft, bottom + height - cTop
-            if n <= perLine then
-                xs[n], tops[n] = x, top
+            count = count + 1
+            groups[count], widths[count], heights[count] = g, width, height
+            xs[count], tops[count] = left - cLeft, bottom + height - cTop
+        end
+    end
+    if count <= perLine then return end
+
+    local lineStart = tops[1]
+    if intoColumns then lineStart = xs[1] end
+    local lineMax, col = 0, 0
+    for k = 1, count do
+        col = col + 1
+        if col > perLine then
+            if intoColumns then
+                lineStart = lineStart + lineMax + gap
             else
-                local a = n - perLine
-                if intoColumns then
-                    xs[n], tops[n] = xs[a] + widths[a] + gap, tops[a]
-                else
-                    xs[n], tops[n] = xs[a], tops[a] - heights[a] - gap
-                end
-                local dx, dy = x - xs[n], top - tops[n]
-                if dx > 0.5 or dx < -0.5 or dy > 0.5 or dy < -0.5 then
-                    g:ClearAllPoints()
-                    g:SetPoint("TOPLEFT", "$parent", "TOPLEFT", xs[n], tops[n])
-                end
+                lineStart = lineStart - lineMax - gap
+            end
+            lineMax, col = 0, 1
+        end
+        local size = heights[k]
+        if intoColumns then size = widths[k] end
+        if size > lineMax then lineMax = size end
+        if k > perLine then
+            local x, top = xs[col], lineStart
+            if intoColumns then x, top = lineStart, tops[col] end
+            local dx, dy = xs[k] - x, tops[k] - top
+            if dx > 0.5 or dx < -0.5 or dy > 0.5 or dy < -0.5 then
+                groups[k]:ClearAllPoints()
+                groups[k]:SetPoint("TOPLEFT", "$parent", "TOPLEFT", x, top)
             end
         end
     end
@@ -216,8 +231,51 @@ local function QueueSizeRefresh()
     end)
 end
 
--- Puts groups past the first `perLine` under (or beside) the group one line
--- back, and puts any group that's been moved back where Blizzard had it.
+-- Where groups past the first line go: each new line starts below the
+-- tallest group of the line before (or right of the widest, when groups are
+-- rows), lined up with the first line's columns (or rows). Groups that aren't
+-- full are shorter, so measuring only the group above would leave gaps.
+-- Returns group -> { x, y } (TOPLEFT offsets from the container's TOPLEFT),
+-- or nil if Blizzard's anchors aren't the ones its flow layout makes.
+local function WrappedPositions(container, groups, perLine, intoColumns, gap)
+    local first = {}
+    for c = 1, math.min(perLine, #groups) do
+        local p = blizzardPoint[groups[c]]
+        if not p or p[1] ~= "TOPLEFT" or p[2] ~= container or p[3] ~= "TOPLEFT" then return nil end
+        first[c] = p
+    end
+    local positions = {}
+    if #groups <= perLine then return positions end
+
+    local lineStart = intoColumns and first[1][4] or first[1][5]
+    local lineMax, col = 0, 0
+    for k, g in ipairs(groups) do
+        col = col + 1
+        if col > perLine then
+            lineStart = intoColumns and (lineStart + lineMax + gap) or (lineStart - lineMax - gap)
+            lineMax, col = 0, 1
+        end
+        local size = SafeCall(g, intoColumns and "GetWidth" or "GetHeight") or 0
+        if size > lineMax then lineMax = size end
+        if k > perLine then
+            if intoColumns then
+                positions[g] = { lineStart, first[col][5] }
+            else
+                positions[g] = { first[col][4], lineStart }
+            end
+        end
+    end
+    return positions
+end
+
+local function IsAt(g, container, x, y)
+    local point, relativeTo, relativePoint, px, py = g:GetPoint(1)
+    return point == "TOPLEFT" and relativeTo == container and relativePoint == "TOPLEFT"
+        and px and py and math.abs(px - x) < 0.01 and math.abs(py - y) < 0.01
+end
+
+-- Puts groups past the first `perLine` into the grid, and puts any group
+-- that's been moved back where Blizzard had it.
 function RaidGroups.Apply()
     local container = CompactRaidFrameContainer
     if not container or container.flowPauseUpdates then return end
@@ -228,9 +286,12 @@ function RaidGroups.Apply()
 
     SyncDriver(perLine, intoColumns, gap)
 
+    local positions = perLine and WrappedPositions(container, groups, perLine, intoColumns, gap) or {}
     local needsWork = false
-    for k, g in ipairs(groups) do
-        if (perLine and k > perLine) or not IsAtBlizzardPoint(g) then needsWork = true end
+    for _, g in ipairs(groups) do
+        local pos = positions[g]
+        if pos and not IsAt(g, container, pos[1], pos[2]) then needsWork = true end
+        if not pos and not IsAtBlizzardPoint(g) then needsWork = true end
     end
     if not needsWork then
         pending = false
@@ -245,14 +306,12 @@ function RaidGroups.Apply()
     end
     pending = false
 
-    for k, g in ipairs(groups) do
-        if perLine and k > perLine then
-            local anchor = groups[k - perLine]
-            g:ClearAllPoints()
-            if intoColumns then
-                g:SetPoint("TOPLEFT", anchor, "TOPRIGHT", gap, 0)
-            else
-                g:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -gap)
+    for _, g in ipairs(groups) do
+        local pos = positions[g]
+        if pos then
+            if not IsAt(g, container, pos[1], pos[2]) then
+                g:ClearAllPoints()
+                g:SetPoint("TOPLEFT", container, "TOPLEFT", pos[1], pos[2])
             end
         elseif not IsAtBlizzardPoint(g) then
             local p = blizzardPoint[g]
@@ -263,10 +322,23 @@ function RaidGroups.Apply()
     QueueSizeRefresh()
 end
 
+-- A group's height follows its member count, and Blizzard resizes it on
+-- roster changes without always laying the container out again. In combat
+-- the secure driver catches it instead.
+local sizeHooked = {}
+local function WatchSize(g)
+    if sizeHooked[g] or type(g.HookScript) ~= "function" then return end
+    sizeHooked[g] = true
+    g:HookScript("OnSizeChanged", function()
+        if RaidGroups.GetPerLine() then RaidGroups.Apply() end
+    end)
+end
+
 -- Runs after every Blizzard layout of the raid container.
 local function OnBlizzardLayout(container)
     if container ~= CompactRaidFrameContainer or container.flowPauseUpdates then return end
     for _, g in ipairs(ShownGroups(container)) do
+        WatchSize(g)
         -- Blizzard just placed every group itself.
         local point, relativeTo, relativePoint, x, y = g:GetPoint(1)
         blizzardPoint[g] = point and { point, relativeTo, relativePoint, x, y } or nil

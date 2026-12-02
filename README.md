@@ -24,7 +24,7 @@ For development, a local `deploy.bat` (kept out of git, since its paths are mach
 - **Visibility:** Default, Hidden, or Always shown. Hidden things stay visible at 30% while Edit Mode is open so you can still find them.
 - **Opacity:** multiplies Blizzard's own opacity setting where one exists.
 - **Strata / Frame level:** strata decides what draws on top. Frame level only orders frames within the same strata.
-- **Wrap groups** (Raid Frames only): starts a new row of groups after the number you pick, e.g. groups 1-4 on top and 5-8 below. With horizontal groups it starts a new column instead. It needs a Separate Groups display type. If the raid changes mid-fight, the groups re-wrap on the next frame.
+- **Wrap groups** (Raid Frames only): starts a new row of groups after the number you pick, e.g. groups 1-4 on top and 5-8 below. Each new row starts below the tallest group of the row above, so groups that aren't full don't throw it off. With horizontal groups it starts a new column instead. It needs a Separate Groups display type. If the raid changes mid-fight, the groups re-wrap on the next frame.
 - **Pick any frame** (under the Edit Mode window) selects things Edit Mode can't, such as textures, minimap buttons and other addons' frames.
 - Changes preview live and follow Edit Mode: **Save** keeps them and **Revert All Changes** undoes them. Closing Edit Mode with unsaved Edit Mode Plus changes asks whether to save them.
 

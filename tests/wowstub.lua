@@ -106,9 +106,14 @@ function Object:__Origin()
 end
 function Object:GetBottom() return select(2, self:__Origin()) end
 function Object:GetTop() return select(2, self:__Origin()) + self.__rect[4] end
-function Object:SetWidth(w) self.__rect = { self.__rect[1], self.__rect[2], w, self.__rect[4] } end
-function Object:SetHeight(h) self.__rect = { self.__rect[1], self.__rect[2], self.__rect[3], h } end
-function Object:SetSize(w, h) self:SetWidth(w); self:SetHeight(h or w) end
+local function resized(self, w, h)
+  local old = self.__rect
+  self.__rect = { old[1], old[2], w, h }
+  if (old[3] ~= w or old[4] ~= h) and self.__scripts.OnSizeChanged then self.__scripts.OnSizeChanged(self, w, h) end
+end
+function Object:SetWidth(w) resized(self, w, self.__rect[4]) end
+function Object:SetHeight(h) resized(self, self.__rect[3], h) end
+function Object:SetSize(w, h) resized(self, w, h or w) end
 function Object:GetLeft() return (self:__Origin()) end
 function Object:GetRight() return (self:__Origin()) + self.__rect[3] end
 function Object:SetPoint(point, relativeTo, relativePoint, x, y)
@@ -371,13 +376,16 @@ CompactRaidFrameContainer.__implicitProtected = true
 CompactRaidFrameContainer.flowOrientation = "vertical"
 CompactRaidFrameContainer.groupMode = "discrete"
 function CompactRaidFrameContainer:GetGroupMode() return self.groupMode end
-function CompactRaidFrameContainer:SetRaidGroups(n)
+-- members[i] is group i's member count (default 5); a group's height follows
+-- it like CompactRaidGroup_UpdateLayout: title (20) + 20 per member.
+function CompactRaidFrameContainer:SetRaidGroups(n, members)
   self.flowFrames, self.flowFrameTypes = {}, {}
   for i = 1, n do
     local g = _G["CompactRaidGroup" .. i] or CreateFrame("Frame", "CompactRaidGroup" .. i, self)
     g.isFlowGroup = true
     g.__implicitProtected = true
-    g.__rect = { 10 + (i - 1) * 72, 600, 72, 120 }
+    local count = members and members[i] or 5
+    g.__rect = { 10 + (i - 1) * 72, 600, 72, 20 + 20 * count }
     table.insert(self.flowFrames, g)
     table.insert(self.flowFrameTypes, "object")
   end
