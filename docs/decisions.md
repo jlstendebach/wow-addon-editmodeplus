@@ -113,6 +113,28 @@ again by accident. Add to it as decisions are made.
   snippet runs on each. Restricted code can only anchor these frames to
   `$parent`, so the snippet places groups at offsets it measures. Not yet
   seen working in game.
+- **The driver flooded "Invalid frame handle" errors** (2026-12-03, Josh
+  found it, Claude fixed it). Josh's `General.log` had about 2,400 of them
+  from `EditModePlusRaidDriver` in one evening, five a second (every state
+  driver tick), in bursts that stopped and started on their own; WoW offered
+  to disable all addons. The cause, from Forever's code: a frame handle made
+  for a frame that isn't explicitly protected only works in combat while
+  the frame is protected (`RestrictedFrames.lua`,
+  `GetPossiblyForbiddenHandleFrame`: line 84 is that error). The raid
+  container isn't explicitly protected; it's protected only through the
+  secure unit buttons under it, and before the first raid of a session
+  (solo, or in a party, whose frames live elsewhere) there are none. The
+  snippet asked the container `IsVisible()` first thing, so in combat
+  without raid frames every tick failed. That the bursts were such combats
+  is likely, not confirmed: the log doesn't say. Now the snippet measures
+  the groups first (always protected, through their unit buttons) and only
+  touches the container when there are groups to wrap, which are its
+  children, so it's protected then. And since restricted code can't catch
+  an error and the driver runs every 0.2s, a "wrapping" flag set during each
+  run catches a run that died: the snippet then stops for the session,
+  RaidGroups waits for combat to end instead, and says so in chat once.
+  The test stub now models handles and implicit protection the way the
+  game does, and reproduces the error.
 - **Rows line up under the tallest group** (2026-12-02, 1.2.3, Claude). Josh saw a
   group under a group that wasn't full sit too high. Group frames are only
   as tall as their members, and each wrapped group was anchored to the one
@@ -155,4 +177,5 @@ again by accident. Add to it as decisions are made.
 ## Open items
 
 - **Unconfirmed in game**: the secure driver re-wrapping raid groups in
-  combat (1.2.1).
+  combat (1.2.1), and no "Invalid frame handle" errors in combat outside a
+  raid (2026-12-03).

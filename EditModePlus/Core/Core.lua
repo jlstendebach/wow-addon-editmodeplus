@@ -43,6 +43,7 @@ EditModePlus.L = {
     HINT_STRATA = "Strata decides what draws on top. Frame level only orders frames within the same strata.",
     HINT_WRAP_NEEDS_GROUPS = "|cffffd100Wrap groups only applies when Groups is set to a Separate Groups option.|r",
     HINT_WRAP_PENDING = "|cffffd100The raid changed during combat. Groups wrap again when combat ends.|r",
+    RAID_DRIVER_STOPPED = "Raid groups couldn't be re-wrapped during combat, so until your next /reload they'll re-wrap when combat ends.",
     HINT_WRAP_ROW = "Groups %d and up start a new row.",
     HINT_LAYER = "Draw layer only orders this texture within its own frame. To move it behind other frames, edit its parent frame's strata.",
     HINT_GHOST_HIDDEN = "|cffffd100Hidden. Shown at %d%% while Edit Mode is open so you can find it.|r",

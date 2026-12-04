@@ -204,7 +204,12 @@ read these again. The stub in `tests/wowstub.lua` follows them.
   `SecureStateDriver.lua` (`RegisterStateDriver(frame, "visibility", ...)`
   re-sets `statehidden` every 0.2s and after `GROUP_ROSTER_UPDATE`).
   Restricted `SetPoint` here only anchors to `"$parent"`. Not yet seen
-  working in game.
+  working in game. `RestrictedInfrastructure.lua`: a frame's handle is
+  made once, the first time it's referenced, as explicitly protected or
+  not; `RestrictedFrames.lua` (`GetPossiblyForbiddenHandleFrame`): a handle
+  that isn't explicitly protected works in combat only while its frame is
+  protected, else every method raises "Invalid frame handle". Restricted
+  `SetAttribute` and `GetAttribute` refuse names starting with `_`.
 - **Status bars** (`Blizzard_StatusTrackingBar/Shared/StatusTrackingManager.lua`):
   `StatusTrackingBarContainerMixin:UpdateShownState` calls its parent's
   methods: the error that ended reparenting (1.2.2).
