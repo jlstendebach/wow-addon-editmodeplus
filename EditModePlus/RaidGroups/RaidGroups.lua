@@ -55,10 +55,16 @@ function RaidGroups.WrapsIntoColumns()
     return container ~= nil and container.flowOrientation == "horizontal"
 end
 
+-- Whether the secure driver can re-wrap groups in combat: it was set up, and
+-- its snippet hasn't stopped after an error (see SNIPPET).
+local function DriverWorks()
+    return driver ~= nil and not driver:GetAttribute("wrapfailed")
+end
+
 -- True when a layout change has to wait for combat to end, which only
--- happens if the secure driver couldn't be set up.
+-- happens if the secure driver couldn't be set up or has stopped.
 function RaidGroups.IsPending()
-    return pending and not driver
+    return pending and not DriverWorks()
 end
 
 -- Shown frames Blizzard laid out in the container, in display order.
@@ -106,58 +112,93 @@ end
 -- WrappedPositions below: groups up to `perline` stay where Blizzard put them;
 -- each later line starts past the tallest (or widest) group of the line
 -- before, in the same column (or row) as the first line.
+--
+-- Handles to frames that aren't explicitly protected (the container and the
+-- groups) only work in combat while the frame is protected; otherwise every
+-- method on them raises "Invalid frame handle" (RestrictedFrames.lua,
+-- GetPossiblyForbiddenHandleFrame). A group frame always is (its unit buttons
+-- are secure), but the container only once Blizzard has made a group frame
+-- under it: before the first raid of a session, solo or in a party, it isn't.
+-- So the groups are measured first, and the container is only touched when
+-- there are groups to wrap.
+--
+-- Restricted code can't catch an error, and the state driver runs this every
+-- 0.2 seconds, so an error would repeat five times a second. "wrapping" is
+-- set while it runs: if it's still set the next time, the last run failed,
+-- and the snippet stops for good ("wrapfailed"); RaidGroups then waits for
+-- combat to end instead, and says so once.
 local SNIPPET = [[
     if name ~= "statehidden" and name ~= "perline" then return end
+    if self:GetAttribute("wrapfailed") then return end
+    if self:GetAttribute("wrapping") then
+        self:SetAttribute("wrapfailed", true)
+        return
+    end
     local perLine = self:GetAttribute("perline")
     if not perLine then return end
-    local container = self:GetFrameRef("container")
-    if not container or not container:IsVisible() then return end
-    local cLeft, cBottom, cWidth, cHeight = container:GetRect()
-    if not cLeft then return end
-    local cTop = cBottom + cHeight
-    local gap = self:GetAttribute("gap") or 0
-    local intoColumns = self:GetAttribute("intocolumns")
+    self:SetAttribute("wrapping", true)
 
-    local groups, xs, tops, widths, heights = newtable(), newtable(), newtable(), newtable(), newtable()
-    local count = 0
-    for i = 1, 8 do
-        local g = self:GetFrameRef("group" .. i)
-        if g and g:IsShown() then
-            local left, bottom, width, height = g:GetRect()
-            if not left then return end
-            count = count + 1
-            groups[count], widths[count], heights[count] = g, width, height
-            xs[count], tops[count] = left - cLeft, bottom + height - cTop
-        end
-    end
-    if count <= perLine then return end
-
-    local lineStart = tops[1]
-    if intoColumns then lineStart = xs[1] end
-    local lineMax, col = 0, 0
-    for k = 1, count do
-        col = col + 1
-        if col > perLine then
-            if intoColumns then
-                lineStart = lineStart + lineMax + gap
-            else
-                lineStart = lineStart - lineMax - gap
-            end
-            lineMax, col = 0, 1
-        end
-        local size = heights[k]
-        if intoColumns then size = widths[k] end
-        if size > lineMax then lineMax = size end
-        if k > perLine then
-            local x, top = xs[col], lineStart
-            if intoColumns then x, top = lineStart, tops[col] end
-            local dx, dy = xs[k] - x, tops[k] - top
-            if dx > 0.5 or dx < -0.5 or dy > 0.5 or dy < -0.5 then
-                groups[k]:ClearAllPoints()
-                groups[k]:SetPoint("TOPLEFT", "$parent", "TOPLEFT", x, top)
+    repeat
+        local groups, lefts, tops, widths, heights = newtable(), newtable(), newtable(), newtable(), newtable()
+        local count, measured = 0, true
+        for i = 1, 8 do
+            local g = self:GetFrameRef("group" .. i)
+            if g and g:IsShown() then
+                local left, bottom, width, height = g:GetRect()
+                if not left then
+                    measured = false
+                    break
+                end
+                count = count + 1
+                groups[count], widths[count], heights[count] = g, width, height
+                lefts[count], tops[count] = left, bottom + height
             end
         end
-    end
+        if not measured or count <= perLine then break end
+
+        -- Groups to wrap are under the container, so it's protected now.
+        local container = self:GetFrameRef("container")
+        if not container or not container:IsVisible() then break end
+        local cLeft, cBottom, cWidth, cHeight = container:GetRect()
+        if not cLeft then break end
+        local cTop = cBottom + cHeight
+        local gap = self:GetAttribute("gap") or 0
+        local intoColumns = self:GetAttribute("intocolumns")
+
+        local xs = newtable()
+        for k = 1, count do
+            xs[k] = lefts[k] - cLeft
+            tops[k] = tops[k] - cTop
+        end
+        local lineStart = tops[1]
+        if intoColumns then lineStart = xs[1] end
+        local lineMax, col = 0, 0
+        for k = 1, count do
+            col = col + 1
+            if col > perLine then
+                if intoColumns then
+                    lineStart = lineStart + lineMax + gap
+                else
+                    lineStart = lineStart - lineMax - gap
+                end
+                lineMax, col = 0, 1
+            end
+            local size = heights[k]
+            if intoColumns then size = widths[k] end
+            if size > lineMax then lineMax = size end
+            if k > perLine then
+                local x, top = xs[col], lineStart
+                if intoColumns then x, top = lineStart, tops[col] end
+                local dx, dy = xs[k] - x, tops[k] - top
+                if dx > 0.5 or dx < -0.5 or dy > 0.5 or dy < -0.5 then
+                    groups[k]:ClearAllPoints()
+                    groups[k]:SetPoint("TOPLEFT", "$parent", "TOPLEFT", x, top)
+                end
+            end
+        end
+    until true
+
+    self:SetAttribute("wrapping", nil)
 ]]
 
 -- Set up at load. A /reload during combat can't set up secure frames; then
@@ -183,7 +224,7 @@ end
 -- Gives the driver the frames and settings it needs. Attributes on a secure
 -- frame can only change out of combat, which is when settings change anyway.
 local function SyncDriver(perLine, intoColumns, gap)
-    if not driver or InCombatLockdown() then return end
+    if not DriverWorks() or InCombatLockdown() then return end
     local container = CompactRaidFrameContainer
     if not container then return end
     if driverRefs.container ~= container then
@@ -385,7 +426,12 @@ EditModePlus.Events.Listen("SettingsApplied", RaidGroups.Apply)
 local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("PLAYER_REGEN_ENABLED")
+local failureReported = false
 events:SetScript("OnEvent", function(_, event)
+    if driver and not DriverWorks() and not failureReported then
+        failureReported = true
+        EditModePlus.Print(L.RAID_DRIVER_STOPPED)
+    end
     if event == "PLAYER_LOGIN" or pending then
         local wasPending = pending
         RaidGroups.Apply()

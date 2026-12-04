@@ -45,7 +45,7 @@ end
 stub.new = new
 
 local function protectedCheck(self, what)
-  if stub.combat and not stub.secure and (self.__protected or self.__implicitProtected) then
+  if stub.combat and not stub.secure and self:IsProtected() then
     stub.blocked[#stub.blocked + 1] = what
     error("ADDON_ACTION_BLOCKED " .. what)
   end
@@ -122,7 +122,16 @@ function Object:SetPoint(point, relativeTo, relativePoint, x, y)
   table.insert(self.__points, { point, relativeTo, relativePoint, x, y })
 end
 function Object:ClearAllPoints() protectedCheck(self, "ClearAllPoints"); self.__points = {} end
-function Object:IsProtected() return self.__protected or self.__implicitProtected, self.__protected end
+-- Like the game: explicitly protected (a secure template), or implicitly,
+-- because a frame under it is (a secure frame protects its parents).
+-- __implicitProtected stands in for secure children the stub doesn't model.
+function Object:IsProtected()
+  if self.__protected or self.__implicitProtected then return true, self.__protected end
+  for _, f in ipairs(allFrames) do
+    if f.__parent == self and f:IsProtected() then return true, false end
+  end
+  return false, false
+end
 function Object:GetPoint(i) local p = (self.__points or {})[i or 1]; if p then return unpack(p) end end
 function Object:GetEffectiveScale() return 1 end
 function Object:IsMouseOver()
@@ -212,32 +221,59 @@ function CreateFrame(objType, name, parent, template)
   local f = new("frame", objType, name, parent)
   if template == "SecureHandlerAttributeTemplate" then
     f.__protected = true
-    function f:SetFrameRef(label, ref) self:SetAttribute("frameref-" .. label, ref) end
+    function f:SetFrameRef(label, ref)
+      -- A frame's handle is made once, the first time it's referenced, and
+      -- stays "explicitly protected" or not from then on
+      -- (RestrictedInfrastructure.lua, FrameHandleLookup_index).
+      if stub.handleExplicit[ref] == nil then stub.handleExplicit[ref] = ref.__protected and true or false end
+      self:SetAttribute("frameref-" .. label, ref)
+    end
   end
   return f
 end
 
 -- Secure handler snippets run as plain Lua against handle wrappers that only
--- offer what Blizzard's restricted environment offers (and its rules: in
--- combat, SetPoint can only be relative to "$parent" for these frames).
-local function Handle(frame)
+-- offer what Blizzard's restricted environment offers, with its rules:
+--  * in combat, SetPoint can only be relative to "$parent" for these frames;
+--  * a handle to a frame that wasn't explicitly protected when the handle was
+--    made works in combat only while the frame is protected (implicitly, by a
+--    secure frame under it); otherwise every method raises "Invalid frame
+--    handle" (RestrictedFrames.lua, GetPossiblyForbiddenHandleFrame);
+--  * attributes starting with "_" can't be read or set.
+stub.handleExplicit = setmetatable({}, { __mode = "k" })
+local function Handle(frame, explicit)
   if not frame then return nil end
+  if explicit == nil then explicit = stub.handleExplicit[frame] end
+  local function F()
+    if stub.combat and not explicit and not frame:IsProtected() then error("Invalid frame handle") end
+    return frame
+  end
   local h = {}
-  function h:IsShown() return frame:IsShown() end
-  function h:IsVisible() return frame:IsVisible() end
-  function h:GetRect() local l, b = frame:__Origin(); return l, b, frame.__rect[3], frame.__rect[4] end
-  function h:GetAttribute(name) return frame.__attrs and frame.__attrs[name] end
+  function h:IsShown() return F():IsShown() end
+  function h:IsVisible() return F():IsVisible() end
+  function h:GetRect() local f = F(); local l, b = f:__Origin(); return l, b, f.__rect[3], f.__rect[4] end
+  function h:GetAttribute(name)
+    if name:find("^_") then return nil end
+    local f = F()
+    return f.__attrs and f.__attrs[name]
+  end
+  function h:SetAttribute(name, value)
+    if name:find("^_") then error("Invalid attribute name") end
+    F():SetAttribute(name, value)
+  end
   function h:GetFrameRef(label)
-    local ref = frame.__attrs and frame.__attrs["frameref-" .. label]
+    local f = F()
+    local ref = f.__attrs and f.__attrs["frameref-" .. label]
     return ref and Handle(ref)
   end
   function h:ClearAllPoints()
     stub.snippetMoves = (stub.snippetMoves or 0) + 1
-    frame:ClearAllPoints()
+    F():ClearAllPoints()
   end
   function h:SetPoint(point, relframe, relpoint, x, y)
     assert(relframe == "$parent", "only $parent is allowed as a relative frame here")
-    frame:SetPoint(point, frame.__parent, relpoint, x, y)
+    local f = F()
+    f:SetPoint(point, f.__parent, relpoint, x, y)
   end
   return h
 end
@@ -255,8 +291,9 @@ function Object:SetAttribute(name, value)
     setfenv(chunk, { newtable = function() return {} end })
     local wasSecure = stub.secure
     stub.secure = true
-    chunk(Handle(self), name, value)
+    local ok, err = pcall(chunk, Handle(self, self.__protected), name, value)
     stub.secure = wasSecure
+    if not ok then error(err, 0) end
   end
 end
 function Object:GetAttribute(name) return self.__attrs and self.__attrs[name] end
@@ -265,10 +302,14 @@ function Object:GetAttribute(name) return self.__attrs and self.__attrs[name] en
 -- "statehidden", which fires OnAttributeChanged.
 stub.stateDrivers = {}
 function RegisterStateDriver(frame, state, values) table.insert(stub.stateDrivers, frame) end
+-- A snippet's error is reported, as the game's error handler would, and the
+-- driver goes on ticking (SecureStateDriver.lua's OnUpdate).
 function stub.TickStateDrivers()
   local wasSecure = stub.secure
   stub.secure = true
-  for _, f in ipairs(stub.stateDrivers) do f:Show(); f:SetAttribute("statehidden", nil) end
+  for _, f in ipairs(stub.stateDrivers) do
+    xpcall(function() f:Show(); f:SetAttribute("statehidden", nil) end, geterrorhandler())
+  end
   stub.secure = wasSecure
 end
 
@@ -382,7 +423,8 @@ function FlowContainer_DoLayout(container)
 end
 CompactRaidFrameContainer = CreateFrame("Frame", "CompactRaidFrameContainer", UIParent)
 CompactRaidFrameContainer.__rect = { 10, 600, 576, 120 }
-CompactRaidFrameContainer.__implicitProtected = true
+-- Protected only through its group frames (below), which hold secure unit
+-- buttons, as in the game.
 CompactRaidFrameContainer.flowOrientation = "vertical"
 CompactRaidFrameContainer.groupMode = "discrete"
 function CompactRaidFrameContainer:GetGroupMode() return self.groupMode end
@@ -402,6 +444,16 @@ function CompactRaidFrameContainer:SetRaidGroups(n, members)
   FlowContainer_DoLayout(self)
 end
 CompactRaidFrameContainer:SetRaidGroups(8)
+
+-- No raid this session yet: Blizzard hasn't made any raid group frames, so
+-- nothing secure is under the container and it isn't protected.
+function stub.NoRaidFramesYet()
+  for i = 1, 8 do
+    local g = _G["CompactRaidGroup" .. i]
+    if g then g.__parent = nil; _G["CompactRaidGroup" .. i] = nil end
+  end
+  CompactRaidFrameContainer.flowFrames, CompactRaidFrameContainer.flowFrameTypes = {}, {}
+end
 
 -- Status Bar 2, as in Blizzard_StatusTrackingBar: the container finds its
 -- manager through GetParent() and calls a method on it.

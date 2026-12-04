@@ -425,6 +425,44 @@ check("Wrap groups hidden for other frames", not other)
 run('EditModeManagerFrame:ExitEditMode()')
 run('EditModePlus.Settings.Clear("CompactRaidFrameContainer")')
 
+# --- Raid groups: the secure driver when there are no raid frames ---------------
+# Seen in game (General.log, 2026-12-03): "Invalid frame handle" from the
+# driver's snippet five times a second. The raid container isn't explicitly
+# protected, so its handle only works in combat while something secure is
+# under it, and before the first raid of a session there's nothing: solo or
+# in a party, every state-driver tick raised the error.
+run, ev = client('__stub.NoRaidFramesYet()')
+run('EditModePlus.Settings.Set("CompactRaidFrameContainer", "groupsPerLine", 4)')
+check("no raid frames yet: the container isn't protected", not ev("(CompactRaidFrameContainer:IsProtected())"))
+run('__stub.combat = true')
+for _ in range(10):
+    run('__stub.TickStateDrivers()')
+check("no raid frames, in combat: the driver raises no errors", ev("#__stub.errors") == 0)
+run('__stub.combat = false; __stub.Fire("PLAYER_REGEN_ENABLED")')
+# The raid forms later: Blizzard makes the group frames, out of combat.
+run('CompactRaidFrameContainer:SetRaidGroups(8)')
+check("raid formed: wraps", anchor(5) == ("TOPLEFT", "CompactRaidFrameContainer", "TOPLEFT", 0, -120))
+run('__stub.combat = true; FlowContainer_DoLayout(CompactRaidFrameContainer); __stub.TickStateDrivers()')
+check("raid formed: the driver re-wraps in combat", anchor(5) == ("TOPLEFT", "CompactRaidFrameContainer", "TOPLEFT", 0, -120)
+      and ev("#__stub.errors") == 0)
+run('__stub.combat = false; __stub.Fire("PLAYER_REGEN_ENABLED")')
+
+# A failure in the snippet can't repeat every 0.2 seconds: after one error
+# the driver stops, says so once, and wrapping waits for combat to end.
+run('''__stub.combat = true; FlowContainer_DoLayout(CompactRaidFrameContainer)
+    CompactRaidGroup3.__implicitProtected = false''')
+for _ in range(10):
+    run('__stub.TickStateDrivers()')
+check("a failing snippet errors once, not every tick", ev("#__stub.errors") == 1)
+check("...and the panel says the groups wait for combat", ev("EditModePlus.RaidGroups.IsPending()"))
+printed = len(list(ev("__stub.printed").values()))
+run('CompactRaidGroup3.__implicitProtected = true; __stub.combat = false; __stub.Fire("PLAYER_REGEN_ENABLED")')
+check("...it says so in chat once", len(list(ev("__stub.printed").values())) == printed + 1)
+check("...and wraps after combat", anchor(5) == ("TOPLEFT", "CompactRaidFrameContainer", "TOPLEFT", 0, -120))
+run('__stub.combat = true; __stub.TickStateDrivers(); __stub.combat = false; __stub.Fire("PLAYER_REGEN_ENABLED")')
+check("...and stays off, quietly, until a /reload", ev("#__stub.errors") == 1
+      and len(list(ev("__stub.printed").values())) == printed + 1)
+
 # A wrap saved by an earlier version loads like any other setting.
 run, ev = client('EditModePlusDB = { profiles = { ["account:Josten"] = { entries = { CompactRaidFrameContainer = { groupsPerLine = 4 } } } } }')
 check("a saved wrap applies at login", anchor(5) == ("TOPLEFT", "CompactRaidFrameContainer", "TOPLEFT", 0, -120))
