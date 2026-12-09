@@ -519,12 +519,24 @@ check("a setting Edit Mode doesn't show for this system: ours shows", "Opacity" 
 run('BuffFrame.__hidesOpacity = nil')
 run('EditModePlus.EditModePanel.ShowFree("Minimap")')
 check("not an Edit Mode system: every row shows", all(r in panel_rows() for r in ("Visibility", "Opacity", "Strata")))
-# Set before this version: still applied, and shown so it can be reset.
-run('EditModePlus.Settings.Set("BuffFrame", "alpha", 0.5); EditModeManagerFrame:SelectSystemFrame(BuffFrame)')
-check("an opacity of ours already set: its row shows", "Opacity" in panel_rows() and "Visibility" not in panel_rows())
-check("...with a hint to use Edit Mode's", "Edit Mode already has Opacity" in panel_hint())
-run('EditModePlus.Settings.Set("BuffFrame", "alpha", nil); EditModeManagerFrame:SelectSystemFrame(BuffFrame)')
-check("reset: the row goes", "Opacity" not in panel_rows())
+# Saved before this version: removed at login from every layout, the frame
+# goes back to Edit Mode's own setting, and chat says so once.
+run, ev = client('''EditModePlusDB = { profiles = {
+    ["account:Josten"] = { entries = { DamageMeter = { alpha = 0.6, strata = "HIGH" }, Minimap = { alpha = 0.5 } } },
+    ["preset:Modern"] = { entries = { MultiBarBottomLeft = { visibility = "hide" } } },
+} }''')
+check("a saved opacity Edit Mode already has is removed, the rest kept",
+      ev("EditModePlusDB.profiles['account:Josten'].entries.DamageMeter.alpha") is None
+      and ev("EditModePlusDB.profiles['account:Josten'].entries.DamageMeter.strata") == "HIGH"
+      and ev("EditModePlusDB.profiles['account:Josten'].entries.Minimap.alpha") == 0.5)
+check("...in every layout", ev("EditModePlusDB.profiles['preset:Modern'].entries.MultiBarBottomLeft") is None)
+check("...the frame is back to Edit Mode's own", ev("DamageMeter:GetAlpha()") == 1)
+said = [t for t in ev("__stub.printed").values() if "was removed" in t]
+check("...and chat says so once for each", len(said) == 2 and any("Opacity for DamageMeter" in t and "(60%)" in t for t in said))
+run('EditModeManagerFrame:UpdateLayoutInfo()')
+check("...only once", len([t for t in ev("__stub.printed").values() if "was removed" in t]) == 2)
+run('EditModeManagerFrame:EnterEditMode(); EditModeManagerFrame:SelectSystemFrame(DamageMeter)')
+check("...and its row isn't there", "Opacity" not in panel_rows())
 run('EditModeManagerFrame:ExitEditMode()')
 
 # --- Picker ------------------------------------------------------------------

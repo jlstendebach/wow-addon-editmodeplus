@@ -250,6 +250,40 @@ function Settings.RevertPath(path)
     Changed(path)
 end
 
+-- Removes one field from an object's settings in every layout, saved or
+-- staged. Returns the value the active layout had (or any layout's, if the
+-- active one had none), or nil if none had it.
+function Settings.DropField(path, field)
+    if not db then return nil end
+    local found
+    local function Drop(entries)
+        local e = entries and entries[path]
+        if not e or e[field] == nil then return end
+        if found == nil then found = e[field] end
+        e[field] = nil
+        if IsEmptyEntry(e) then entries[path] = nil end
+    end
+    Drop(staged)
+    Drop(Committed())
+    for _, profile in pairs(db.profiles) do Drop(profile.entries) end
+    if found ~= nil then Changed(path) end
+    return found
+end
+
+-- Every object with settings in any layout, saved or staged.
+function Settings.AllPaths()
+    local seen, paths = {}, {}
+    local function Add(entries)
+        for path in pairs(entries or EMPTY) do
+            if not seen[path] then seen[path] = true; paths[#paths + 1] = path end
+        end
+    end
+    Add(staged)
+    for _, profile in pairs(db and db.profiles or EMPTY) do Add(profile.entries) end
+    table.sort(paths)
+    return paths
+end
+
 function Settings.ClearAll()
     local entries = WritableEntries()
     if not entries then return end

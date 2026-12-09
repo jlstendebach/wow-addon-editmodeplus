@@ -124,7 +124,29 @@ local function RetryLayout(triesLeft)
     C_Timer.After(1, function() RetryLayout(triesLeft - 1) end)
 end
 
+-- A setting of ours on a frame whose own Edit Mode settings already do the
+-- same (saved before Edit Mode Plus left those out) is removed, in every
+-- layout, and chat says so once: the frame goes back to what Edit Mode's
+-- own setting says. Runs after Blizzard has applied a layout, when its
+-- systems know their settings (HasSetting).
+local function DropRepeatedSettings()
+    for _, path in ipairs(Settings.AllPaths()) do
+        local obj = Paths.Resolve(path)
+        for field in pairs(obj and EditModeWatcher.OwnSettings(obj) or {}) do
+            local old = Settings.DropField(path, field)
+            if old ~= nil then
+                local name, value = L.VISIBILITY, old == "hide" and L.HIDDEN or L.ALWAYS_SHOWN
+                if field == "alpha" then
+                    name, value = L.OPACITY, ("%d%%"):format(math.floor(old * 100 + 0.5))
+                end
+                EditModePlus.Print(L.OWN_SETTING_DROPPED:format(name, path, value))
+            end
+        end
+    end
+end
+
 local function SyncProfile()
+    DropRepeatedSettings()
     local key = KeyForInfo(ActiveLayoutInfo())
     if key and key ~= Settings.GetProfileKey() then
         Settings.SetProfile(key)

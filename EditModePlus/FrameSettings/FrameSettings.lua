@@ -248,23 +248,16 @@ function FrameSettings.Create(parent, onSelectPath)
         local specs = ExtraSpecs(kind)
 
         -- Edit Mode Plus adds to Edit Mode, never repeats it: a row Edit
-        -- Mode's own dialog already has for this frame is left out, unless
-        -- ours holds a value (set before), so it can still be reset.
+        -- Mode's own dialog already has for this frame is left out.
         -- (The watcher loads after this file, so it's looked up here.)
         local own = EditModePlus.EditModeWatcher.OwnSettings(obj)
-        local showVis = not own.visibility or e.visibility ~= nil
-        local showAlpha = not own.alpha or e.alpha ~= nil
-        local repeated = {}
-        if own.visibility and showVis then repeated[#repeated + 1] = L.VISIBILITY end
-        if own.alpha and showAlpha then repeated[#repeated + 1] = L.OPACITY end
+        local showVis = not own.visibility
+        local showAlpha = not own.alpha
 
         visDropdown:Refresh()
         alphaSlider:SetValueQuiet(math.floor((e.alpha or 1) * 100 + 0.5))
 
         local notes = {}
-        if #repeated > 0 then
-            notes[#notes + 1] = L.HINT_OWN_SETTING:format(table.concat(repeated, L.AND))
-        end
         if kind == "frame" then
             strataDropdown:Refresh()
             if not levelBox:HasFocus() then

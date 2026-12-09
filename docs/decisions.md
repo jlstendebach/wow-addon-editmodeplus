@@ -75,8 +75,12 @@ again by accident. Add to it as decisions are made.
   adds is covered too. Not quite the same everywhere: the objective
   tracker's Opacity fades only its background where ours faded all of it;
   it's left out there too, for consistency (Claude's call; easy to make an
-  exception if the whole-tracker fade is missed). A value of ours set before stays applied, and its
-  row stays with a hint until it's reset, so nothing changes silently.
+  exception if the whole-tracker fade is missed).
+  A value of ours set before first kept its row, with a hint to reset it;
+  Josh still saw it as a duplicate, so now it's removed at login, from
+  every layout, once Blizzard has applied the layout (its systems only know
+  their settings then), and chat names each one removed and its old value.
+  The frame then follows Edit Mode's own setting.
   The first version missed the damage meter, whose opacity Blizzard calls
   `Transparency` (Josh saw both side by side); every such name in Forever's
   Edit Mode is now listed, from a search of all its setting enums.
