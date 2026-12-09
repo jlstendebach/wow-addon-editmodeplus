@@ -65,6 +65,46 @@ function EditModeWatcher.LayoutName()
     return info and EditModePlus.Readable(info.layoutName)
 end
 
+---------------------------------------------------------------------------
+-- Edit Mode's own settings
+---------------------------------------------------------------------------
+
+-- Our fields that one of Edit Mode's own settings already does, by that
+-- setting's name in its system's enum (Enum.EditMode<System>Setting). Every
+-- such name in Forever's Edit Mode (build 71346): Opacity (unit frames,
+-- buffs, the objective tracker, swing timer, cooldown viewers, personal
+-- resource display), Transparency (damage meter, encounter events),
+-- VisibleSetting and Visibility. BackgroundTransparency only fades a
+-- background, so it isn't one.
+local OWN_SETTING_FIELDS = {
+    Opacity = "alpha",
+    Transparency = "alpha",
+    VisibleSetting = "visibility",
+    Visibility = "visibility",
+}
+
+-- Which of our fields (field -> true) Edit Mode's own settings dialog already
+-- offers for this frame: the settings it would show for it, as its dialog
+-- decides (EditModeSystemSettingsDialogMixin:UpdateSettings).
+function EditModeWatcher.OwnSettings(obj)
+    local fields = {}
+    local system = type(obj) == "table" and obj.system
+    local manager = EditModeSettingDisplayInfoManager
+    if system == nil or type(manager) ~= "table" or not (Enum and Enum.EditModeSystem) then return fields end
+    local enum
+    for name, value in pairs(Enum.EditModeSystem) do
+        if value == system then enum = Enum["EditMode" .. name .. "Setting"] end
+    end
+    if type(enum) ~= "table" then return fields end
+    local names = {}
+    for name, value in pairs(enum) do names[value] = name end
+    for _, info in ipairs(SafeCall(manager, "GetSystemSettingDisplayInfo", system) or {}) do
+        local field = OWN_SETTING_FIELDS[names[info.setting] or ""]
+        if field and SafeCall(obj, "ShouldShowSetting", info.setting) then fields[field] = true end
+    end
+    return fields
+end
+
 -- The active layout's settings, once its key is known.
 local function SwitchToLayout()
     local key = KeyForInfo(ActiveLayoutInfo())
@@ -84,7 +124,29 @@ local function RetryLayout(triesLeft)
     C_Timer.After(1, function() RetryLayout(triesLeft - 1) end)
 end
 
+-- A setting of ours on a frame whose own Edit Mode settings already do the
+-- same (saved before Edit Mode Plus left those out) is removed, in every
+-- layout, and chat says so once: the frame goes back to what Edit Mode's
+-- own setting says. Runs after Blizzard has applied a layout, when its
+-- systems know their settings (HasSetting).
+local function DropRepeatedSettings()
+    for _, path in ipairs(Settings.AllPaths()) do
+        local obj = Paths.Resolve(path)
+        for field in pairs(obj and EditModeWatcher.OwnSettings(obj) or {}) do
+            local old = Settings.DropField(path, field)
+            if old ~= nil then
+                local name, value = L.VISIBILITY, old == "hide" and L.HIDDEN or L.ALWAYS_SHOWN
+                if field == "alpha" then
+                    name, value = L.OPACITY, ("%d%%"):format(math.floor(old * 100 + 0.5))
+                end
+                EditModePlus.Print(L.OWN_SETTING_DROPPED:format(name, path, value))
+            end
+        end
+    end
+end
+
 local function SyncProfile()
+    DropRepeatedSettings()
     local key = KeyForInfo(ActiveLayoutInfo())
     if key and key ~= Settings.GetProfileKey() then
         Settings.SetProfile(key)

@@ -63,6 +63,28 @@ again by accident. Add to it as decisions are made.
   would be no way to find and select them again.
 - **Opacity multiplies Blizzard's** (2026-11-05, Claude) where a system has its own
   opacity setting, so the two don't fight.
+- **Edit Mode's own settings aren't repeated** (2026-12-08, Josh). Action
+  bars showed our Visibility next to Blizzard's Bar Visible, and buffs, raid
+  frames and the objective tracker our Opacity next to theirs. Edit Mode
+  Plus is meant to add to Edit Mode, not duplicate it, so a row is left out
+  when the selected frame's own Edit Mode dialog shows a setting that does
+  the same: one named `Opacity`, `Transparency`, `VisibleSetting` or
+  `Visibility` in that system's setting enum (`Enum.EditMode<System>Setting`), and only if the
+  system shows it (`ShouldShowSetting`, as Blizzard's dialog decides). This
+  reads Blizzard's lists rather than naming systems, so a system Blizzard
+  adds is covered too. Not quite the same everywhere: the objective
+  tracker's Opacity fades only its background where ours faded all of it;
+  it's left out there too, for consistency (Claude's call; easy to make an
+  exception if the whole-tracker fade is missed).
+  A value of ours set before first kept its row, with a hint to reset it;
+  Josh still saw it as a duplicate, so now it's removed at login, from
+  every layout, once Blizzard has applied the layout (its systems only know
+  their settings then), and chat names each one removed and its old value.
+  The frame then follows Edit Mode's own setting.
+  The first version missed the damage meter, whose opacity Blizzard calls
+  `Transparency` (Josh saw both side by side); every such name in Forever's
+  Edit Mode is now listed, from a search of all its setting enums.
+  `BackgroundTransparency` fades only a background, so ours stays there.
 - **A picker for what Edit Mode can't select** (2026-11-05, Claude): textures (the
   gryphons' art), minimap buttons, other addons' frames. The mouse wheel
   steps through everything stacked under the cursor, smallest first.

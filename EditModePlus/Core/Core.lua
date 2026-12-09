@@ -40,6 +40,7 @@ EditModePlus.L = {
     WRAP_AFTER_ONE = "After 1 group",
     EDIT_PARENT = "Edit its parent frame",
     PARENT_UNNAMED = "Its parent frame has no stable name, so it can't be saved.",
+    OWN_SETTING_DROPPED = "Edit Mode has its own %s for %s, so Edit Mode Plus's (%s) was removed. Set it in Edit Mode instead.",
     HINT_STRATA = "Strata decides what draws on top. Frame level only orders frames within the same strata.",
     HINT_WRAP_NEEDS_GROUPS = "|cffffd100Wrap groups only applies when Groups is set to a Separate Groups option.|r",
     HINT_WRAP_PENDING = "|cffffd100The raid changed during combat. Groups wrap again when combat ends.|r",
