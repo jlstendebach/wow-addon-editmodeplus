@@ -126,7 +126,7 @@ when another module needs it, after checking it belongs in the API (a
 question about the module's data, or an action on it) rather than reaching
 into how the module works.
 
-- **Core**: `EditModePlus.GHOST_ALPHA`, `EditModePlus.L`, `EditModePlus.LAYERS`, `EditModePlus.MAX_LEVEL`, `EditModePlus.MAX_SUBLEVEL`, `EditModePlus.MIN_LEVEL`, `EditModePlus.MIN_SUBLEVEL`, `EditModePlus.Print`, `EditModePlus.Readable`, `EditModePlus.SafeCall`, `EditModePlus.STRATA`, `EditModePlus.VERSION`, `EditModeWatcher.LayoutName`, `Events.Listen`, `Events.Send`, `Events.Unlisten`, `Frames.Describe`, `Frames.GetStatus`, `Paths.GetParentOf`, `Paths.GetPath`, `Paths.Resolve`, `Settings.AddField`, `Settings.Clear`, `Settings.ClearAll`, `Settings.GetEntry`, `Settings.GetSortedPaths`, `Settings.HasUnsavedChanges`, `Settings.IsEditMode`, `Settings.Set`, `Settings.ToggleDebug`
+- **Core**: `EditModePlus.GHOST_ALPHA`, `EditModePlus.L`, `EditModePlus.LAYERS`, `EditModePlus.MAX_LEVEL`, `EditModePlus.MAX_SUBLEVEL`, `EditModePlus.MIN_LEVEL`, `EditModePlus.MIN_SUBLEVEL`, `EditModePlus.Print`, `EditModePlus.Readable`, `EditModePlus.SafeCall`, `EditModePlus.STRATA`, `EditModePlus.VERSION`, `EditModeWatcher.LayoutName`, `EditModeWatcher.OwnSettings`, `Events.Listen`, `Events.Send`, `Events.Unlisten`, `Frames.Describe`, `Frames.GetStatus`, `Paths.GetParentOf`, `Paths.GetPath`, `Paths.Resolve`, `Settings.AddField`, `Settings.Clear`, `Settings.ClearAll`, `Settings.GetEntry`, `Settings.GetSortedPaths`, `Settings.HasUnsavedChanges`, `Settings.IsEditMode`, `Settings.Set`, `Settings.ToggleDebug`
 - **UI kit**: `Picker.ClearHighlight`, `Picker.Flash`, `Picker.Highlight`, `Picker.RefreshHighlight`, `Picker.Start`, `Picker.Stop`, `Widgets.Border`, `Widgets.Button`, `Widgets.Clamp`, `Widgets.Dropdown`, `Widgets.Label`, `Widgets.ROW_HEIGHT`, `Widgets.Row`, `Widgets.Slider`, `Widgets.Solid`
 - **Frame settings**: `FrameSettings.AddRow`, `FrameSettings.Create`, `FrameSettings.Summary`, `FrameSettings.WIDTH`
 - **Overview**: `Overview.Toggle`
@@ -157,12 +157,23 @@ this table is a mistake.
 
 ## The game's code we rely on
 
-From Blizzard's Forever source, build 1.60.1.71139
+From Blizzard's Forever source, build 1.60.1.71346 (the Edit Mode
+settings below; the rest last read at 1.60.1.71139)
 ([wow-ui-source](https://github.com/Gethe/wow-ui-source/tree/forever),
 branch `forever`), under `Interface/AddOns/`. When a new build comes out,
 read these again. The stub in `tests/wowstub.lua` follows them.
 
 - **Edit Mode** (`Blizzard_EditMode/Shared/`):
+  - `EditModeSettingDisplayInfo.lua`: `EditModeSettingDisplayInfoManager:
+    GetSystemSettingDisplayInfo(system)` lists a system's own settings
+    (`setting`, a value of `Enum.EditMode<System>Setting`, where `<System>`
+    is the key of `system` in `Enum.EditModeSystem`). The dialog shows one
+    when the system frame's `ShouldShowSetting(setting)` says so
+    (`EditModeDialogs.lua`, `UpdateSettings`). Systems with `Opacity`:
+    unit frames, buffs and debuffs, the objective tracker (its background
+    only), the swing timer, cooldown viewers, the personal resource
+    display; with a Visible setting: action bars, buffs and debuffs, the
+    swing timer.
   - `EditModeManager.lua`, `EditModeManagerFrameMixin`:
     `IsEditModeActive`, `GetActiveLayoutInfo` (`layoutType`, `layoutName`),
     `UpdateLayoutInfo` (the active layout may have changed),

@@ -25,6 +25,11 @@ The addon should feel like more of Edit Mode, not an addon next to it.
   left (100 wide), the control on the right (200 wide), 32 high. A row is
   only shown when it applies (frames get strata and frame level; textures
   get draw layer and sublevel; the raid container gets Wrap groups).
+- **Add to Edit Mode, don't repeat it:** a row Blizzard's own dialog
+  already has for the selected frame (Opacity, or a Visible setting) is
+  left out of ours. Two controls for one thing, side by side, would fight
+  and confuse. The exception is a value of ours already set: that row
+  stays, with a hint, until it's reset.
 - **Behavior:** Edit Mode's. Changes preview live and wait for Save;
   Revert undoes them; presets can't be saved. Nothing of ours saves
   behind Edit Mode's back while it's open.

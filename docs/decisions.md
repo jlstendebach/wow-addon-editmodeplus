@@ -63,6 +63,20 @@ again by accident. Add to it as decisions are made.
   would be no way to find and select them again.
 - **Opacity multiplies Blizzard's** (2026-11-05, Claude) where a system has its own
   opacity setting, so the two don't fight.
+- **Edit Mode's own settings aren't repeated** (2026-12-08, Josh). Action
+  bars showed our Visibility next to Blizzard's Bar Visible, and buffs, raid
+  frames and the objective tracker our Opacity next to theirs. Edit Mode
+  Plus is meant to add to Edit Mode, not duplicate it, so a row is left out
+  when the selected frame's own Edit Mode dialog shows a setting that does
+  the same: one named `Opacity`, `VisibleSetting` or `Visibility` in that
+  system's setting enum (`Enum.EditMode<System>Setting`), and only if the
+  system shows it (`ShouldShowSetting`, as Blizzard's dialog decides). This
+  reads Blizzard's lists rather than naming systems, so a system Blizzard
+  adds is covered too. Not quite the same everywhere: the objective
+  tracker's Opacity fades only its background where ours faded all of it;
+  it's left out there too, for consistency (Claude's call; easy to make an
+  exception if the whole-tracker fade is missed). A value of ours set before stays applied, and its
+  row stays with a hint until it's reset, so nothing changes silently.
 - **A picker for what Edit Mode can't select** (2026-11-05, Claude): textures (the
   gryphons' art), minimap buttons, other addons' frames. The mouse wheel
   steps through everything stacked under the cursor, smallest first.

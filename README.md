@@ -13,7 +13,8 @@ For development, `deploy.bat` mirrors the folder into AddOns and stamps the vers
 **In Edit Mode**
 - Click any system (action bars, gryphons, minimap, unit frames, ...). An Edit Mode Plus panel docks to Blizzard's settings dialog: below it, or above when there's no room below.
 - **Visibility:** Default, Hidden, or Always shown. Hidden things stay visible at 30% while Edit Mode is open so you can still find them.
-- **Opacity:** multiplies Blizzard's own opacity setting where one exists.
+- **Opacity:** fades the whole frame. Opacity set on a frame Blizzard fades too multiplies with Blizzard's.
+- Edit Mode Plus adds to Edit Mode and doesn't repeat it: a frame whose own Edit Mode settings already have Opacity or a Visible setting (action bars, buffs, the objective tracker, raid frames, ...) doesn't get ours too. If one was set before, its row stays, with a hint, until it's reset.
 - **Strata / Frame level:** strata decides what draws on top. Frame level only orders frames within the same strata.
 - **Wrap groups** (Raid Frames only): starts a new row of groups after the number you pick, e.g. groups 1-4 on top and 5-8 below. Each new row starts below the tallest group of the row above, so groups that aren't full don't throw it off. With horizontal groups it starts a new column instead. It needs a Separate Groups display type. If the raid changes mid-fight, the groups re-wrap on the next frame.
 - **Pick any frame** (in the Edit Mode Plus bar above the Edit Mode window) selects things Edit Mode can't, such as textures, minimap buttons and other addons' frames.
@@ -92,7 +93,7 @@ Saved data, for the whole account (`EditModePlusDB`):
 
 ## Tests
 
-`tests/` loads the addon into a stubbed WoW client running real Lua 5.1. The stub follows the call order of Blizzard's Forever source (build 1.60.1.71139):
+`tests/` loads the addon into a stubbed WoW client running real Lua 5.1. The stub follows the call order of Blizzard's Forever source (build 1.60.1.71346):
 
 ```powershell
 pip install lupa

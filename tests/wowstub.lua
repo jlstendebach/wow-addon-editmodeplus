@@ -482,6 +482,32 @@ function EventRegistry:TriggerEvent(event, ...)
 end
 
 Enum = { EditModeLayoutType = { Preset = 0, Account = 1, Character = 2, Override = 3 } }
+
+-- Edit Mode's own settings, per system (EditModeSettingDisplayInfo.lua), and
+-- each system's enum of them (Enum.EditMode<System>Setting). Only a few, with
+-- the stub's own values. Systems say which they show (ShouldShowSetting).
+Enum.EditModeSystem = { ActionBar = 0, AuraFrame = 6, MainActionBarEndCap = 30 }
+Enum.EditModeActionBarSetting = { Orientation = 0, NumRows = 1, VisibleSetting = 5, HideBarArt = 6 }
+Enum.EditModeAuraFrameSetting = { Orientation = 0, IconSize = 4, Opacity = 7, VisibleSetting = 8 }
+EditModeSettingDisplayInfoManager = { systemSettingDisplayInfo = {
+  [0] = { { setting = 0 }, { setting = 1 }, { setting = 5 }, { setting = 6 } },
+  [6] = { { setting = 0 }, { setting = 4 }, { setting = 7 }, { setting = 8 } },
+} }
+function EditModeSettingDisplayInfoManager:GetSystemSettingDisplayInfo(system)
+  return self.systemSettingDisplayInfo[system]
+end
+local function ShowsEverySetting() return true end
+MainActionBar.ShouldShowSetting = ShowsEverySetting
+MultiBarBottomLeft.ShouldShowSetting = ShowsEverySetting
+-- The buff frame: an Edit Mode system with its own Opacity and Visibility.
+-- __hidesOpacity stands for a system that has the setting but doesn't show it.
+BuffFrame = CreateFrame("Frame", "BuffFrame", UIParent)
+BuffFrame.__rect = { 1300, 900, 400, 100 }
+BuffFrame.system = 6
+function BuffFrame:GetSystemName() return "Buffs" end
+function BuffFrame:ShouldShowSetting(setting)
+  return not (self.__hidesOpacity and setting == Enum.EditModeAuraFrameSetting.Opacity)
+end
 function UnitName() return "Josten" end
 stub.metadata = {}
 C_AddOns = { GetAddOnMetadata = function(name, field) return (stub.metadata[name] or {})[field] end }

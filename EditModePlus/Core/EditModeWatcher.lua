@@ -65,6 +65,38 @@ function EditModeWatcher.LayoutName()
     return info and EditModePlus.Readable(info.layoutName)
 end
 
+---------------------------------------------------------------------------
+-- Edit Mode's own settings
+---------------------------------------------------------------------------
+
+-- Our fields that one of Edit Mode's own settings already does, by that
+-- setting's name in its system's enum (Enum.EditMode<System>Setting): the
+-- unit frame, buff, objective tracker, swing timer and other Opacity
+-- sliders, and the action bar, buff and swing timer Visible settings.
+local OWN_SETTING_FIELDS = { Opacity = "alpha", VisibleSetting = "visibility", Visibility = "visibility" }
+
+-- Which of our fields (field -> true) Edit Mode's own settings dialog already
+-- offers for this frame: the settings it would show for it, as its dialog
+-- decides (EditModeSystemSettingsDialogMixin:UpdateSettings).
+function EditModeWatcher.OwnSettings(obj)
+    local fields = {}
+    local system = type(obj) == "table" and obj.system
+    local manager = EditModeSettingDisplayInfoManager
+    if system == nil or type(manager) ~= "table" or not (Enum and Enum.EditModeSystem) then return fields end
+    local enum
+    for name, value in pairs(Enum.EditModeSystem) do
+        if value == system then enum = Enum["EditMode" .. name .. "Setting"] end
+    end
+    if type(enum) ~= "table" then return fields end
+    local names = {}
+    for name, value in pairs(enum) do names[value] = name end
+    for _, info in ipairs(SafeCall(manager, "GetSystemSettingDisplayInfo", system) or {}) do
+        local field = OWN_SETTING_FIELDS[names[info.setting] or ""]
+        if field and SafeCall(obj, "ShouldShowSetting", info.setting) then fields[field] = true end
+    end
+    return fields
+end
+
 -- The active layout's settings, once its key is known.
 local function SwitchToLayout()
     local key = KeyForInfo(ActiveLayoutInfo())
