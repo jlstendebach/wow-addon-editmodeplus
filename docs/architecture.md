@@ -172,8 +172,10 @@ read these again. The stub in `tests/wowstub.lua` follows them.
     (`EditModeDialogs.lua`, `UpdateSettings`). Systems with `Opacity`:
     unit frames, buffs and debuffs, the objective tracker (its background
     only), the swing timer, cooldown viewers, the personal resource
-    display; with a Visible setting: action bars, buffs and debuffs, the
-    swing timer.
+    display; with `Transparency`: the damage meter, encounter events; with
+    `VisibleSetting` or `Visibility`: action bars, buffs and debuffs, the
+    swing timer, cooldown viewers, the personal resource display, the
+    damage meter, encounter events.
   - `EditModeManager.lua`, `EditModeManagerFrameMixin`:
     `IsEditModeActive`, `GetActiveLayoutInfo` (`layoutType`, `layoutName`),
     `UpdateLayoutInfo` (the active layout may have changed),

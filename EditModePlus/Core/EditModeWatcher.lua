@@ -70,10 +70,18 @@ end
 ---------------------------------------------------------------------------
 
 -- Our fields that one of Edit Mode's own settings already does, by that
--- setting's name in its system's enum (Enum.EditMode<System>Setting): the
--- unit frame, buff, objective tracker, swing timer and other Opacity
--- sliders, and the action bar, buff and swing timer Visible settings.
-local OWN_SETTING_FIELDS = { Opacity = "alpha", VisibleSetting = "visibility", Visibility = "visibility" }
+-- setting's name in its system's enum (Enum.EditMode<System>Setting). Every
+-- such name in Forever's Edit Mode (build 71346): Opacity (unit frames,
+-- buffs, the objective tracker, swing timer, cooldown viewers, personal
+-- resource display), Transparency (damage meter, encounter events),
+-- VisibleSetting and Visibility. BackgroundTransparency only fades a
+-- background, so it isn't one.
+local OWN_SETTING_FIELDS = {
+    Opacity = "alpha",
+    Transparency = "alpha",
+    VisibleSetting = "visibility",
+    Visibility = "visibility",
+}
 
 -- Which of our fields (field -> true) Edit Mode's own settings dialog already
 -- offers for this frame: the settings it would show for it, as its dialog

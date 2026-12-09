@@ -68,8 +68,8 @@ again by accident. Add to it as decisions are made.
   frames and the objective tracker our Opacity next to theirs. Edit Mode
   Plus is meant to add to Edit Mode, not duplicate it, so a row is left out
   when the selected frame's own Edit Mode dialog shows a setting that does
-  the same: one named `Opacity`, `VisibleSetting` or `Visibility` in that
-  system's setting enum (`Enum.EditMode<System>Setting`), and only if the
+  the same: one named `Opacity`, `Transparency`, `VisibleSetting` or
+  `Visibility` in that system's setting enum (`Enum.EditMode<System>Setting`), and only if the
   system shows it (`ShouldShowSetting`, as Blizzard's dialog decides). This
   reads Blizzard's lists rather than naming systems, so a system Blizzard
   adds is covered too. Not quite the same everywhere: the objective
@@ -77,6 +77,10 @@ again by accident. Add to it as decisions are made.
   it's left out there too, for consistency (Claude's call; easy to make an
   exception if the whole-tracker fade is missed). A value of ours set before stays applied, and its
   row stays with a hint until it's reset, so nothing changes silently.
+  The first version missed the damage meter, whose opacity Blizzard calls
+  `Transparency` (Josh saw both side by side); every such name in Forever's
+  Edit Mode is now listed, from a search of all its setting enums.
+  `BackgroundTransparency` fades only a background, so ours stays there.
 - **A picker for what Edit Mode can't select** (2026-11-05, Claude): textures (the
   gryphons' art), minimap buttons, other addons' frames. The mouse wheel
   steps through everything stacked under the cursor, smallest first.

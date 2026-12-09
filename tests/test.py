@@ -510,6 +510,10 @@ run('EditModeManagerFrame:SelectSystemFrame(BuffFrame)')
 rows = panel_rows()
 check("the buff frame has Edit Mode's Opacity and Visibility, so neither of ours", "Opacity" not in rows and "Visibility" not in rows
       and "Strata" in rows)
+run('EditModeManagerFrame:SelectSystemFrame(DamageMeter)')
+rows = panel_rows()
+check("the damage meter's Transparency is its Opacity: no Opacity row of ours", "Opacity" not in rows and "Visibility" not in rows
+      and "Strata" in rows)
 run('BuffFrame.__hidesOpacity = true; EditModeManagerFrame:SelectSystemFrame(BuffFrame)')
 check("a setting Edit Mode doesn't show for this system: ours shows", "Opacity" in panel_rows())
 run('BuffFrame.__hidesOpacity = nil')
