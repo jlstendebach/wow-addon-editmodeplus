@@ -1,10 +1,11 @@
 # Edit Mode Plus
 
 A World of Warcraft: Forever addon (Interface 16001, a modern client with the
-retail APIs and the retail Edit Mode). Open Edit Mode, click anything, and
-change its visibility, opacity and draw order next to Blizzard's own
-settings; settings follow Edit Mode's layouts, Save and Revert. It also wraps
-raid groups onto several rows. `README.md` describes every feature, file and
+retail APIs and the retail Edit Mode). It adds settings to Edit Mode and
+nothing else (no windows, no slash command): select a system and change its
+visibility, opacity and draw order next to Blizzard's own settings; settings
+follow Edit Mode's layouts, Save and Revert. It also wraps raid groups onto
+several rows. `README.md` describes every feature, file and
 saved field; read it before changing anything. `docs/decisions.md` says why
 things are the way they are, including ideas tried and dropped: read it
 before changing a feature. `docs/architecture.md` sets out the modules, what

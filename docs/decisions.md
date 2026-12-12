@@ -21,7 +21,21 @@ again by accident. Add to it as decisions are made.
   its `.toc`, so the addon lives in `EditModePlus/` and everything for
   development sits beside it.
 - **The version shows in game** (2026-11-05, Josh): in the overview window and on
-  the Options > AddOns page, read from the `.toc`.
+  the Options > AddOns page, read from the `.toc`. Both went with the
+  strip-back below; the version is now only in the addon list.
+- **Only the extra settings in Edit Mode** (2026-12-12, Josh). Josh no
+  longer wanted `/emp` or the bar above the Edit Mode window ("Pick any
+  frame", "All changes"): the addon is the extra settings and nothing else.
+  Asked what should follow, Josh chose to remove the rest too: the
+  overview window, its addon compartment entry and Options > AddOns page,
+  the picker, and `/emp debug`. Settings for anything Edit Mode can't
+  select (a picked texture, a minimap button, another addon's frame) are
+  removed at login from every layout, and chat names each, rather than kept
+  with no way left to see or change them. "Can select" means the frame has
+  Edit Mode's `system` field, which every system template sets. One not
+  loaded yet is left until it loads (checked again whenever settings are
+  re-applied, e.g. another addon loading). Texture rows (draw layer,
+  sublevel) went with the picker, as only a picked texture had them.
 
 ## Edit Mode integration
 
@@ -85,9 +99,13 @@ again by accident. Add to it as decisions are made.
   `Transparency` (Josh saw both side by side); every such name in Forever's
   Edit Mode is now listed, from a search of all its setting enums.
   `BackgroundTransparency` fades only a background, so ours stays there.
+  Found while stripping back (2026-12-12): the gryphons' own setting is
+  `Hidden` (`MainActionBarEndCap`, build 71427), a checkbox doing what our
+  Visibility did, so it counts as visibility too.
 - **A picker for what Edit Mode can't select** (2026-11-05, Claude): textures (the
   gryphons' art), minimap buttons, other addons' frames. The mouse wheel
   steps through everything stacked under the cursor, smallest first.
+  Removed on 2026-12-12 (above).
 - **Objects are saved by path** (2026-11-05, Claude): a global name plus parentKey
   steps, which survive reloads; table addresses don't.
 - **Strata, not frame level, for the gryphons** (2026-11-05, Claude). In Forever

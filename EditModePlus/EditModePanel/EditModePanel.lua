@@ -1,7 +1,8 @@
--- The Edit Mode panel: a panel docked to Blizzard's settings dialog for the
--- selected system, and a bar above the Edit Mode window for picking anything
--- else and opening the overview. How settings follow Edit Mode's layouts,
--- Save and Revert is Core's (EditModeWatcher.lua).
+-- The Edit Mode panel: Edit Mode Plus's settings for the selected Edit Mode
+-- system, in a panel docked to Blizzard's settings dialog. It's the addon's
+-- only window: it shows when Blizzard's dialog does, and goes with it. How
+-- settings follow Edit Mode's layouts, Save and Revert is Core's
+-- (EditModeWatcher.lua).
 --
 -- Everything here only reads Edit Mode's state and hooks it after the fact
 -- (hooksecurefunc / HookScript). Nothing writes into Blizzard's frames or
@@ -25,7 +26,6 @@ local HEADER_HEIGHT = 50
 local FOOTER_HEIGHT = 46
 
 local initialized = false
-local mode            -- "docked" (follows Blizzard's dialog) or "free" (picked)
 
 ---------------------------------------------------------------------------
 -- Panel
@@ -51,11 +51,8 @@ subtitle:SetWidth(PANEL_WIDTH - PAD * 2)
 subtitle:SetJustifyH("CENTER")
 subtitle:SetWordWrap(false)
 
-local closeButton = CreateFrame("Button", nil, panel, "UIPanelCloseButton")
-closeButton:SetPoint("TOPRIGHT", 0, 0)
-closeButton:SetScript("OnClick", function() EditModePanel.HidePanel() end)
-
-local controls -- created below (needs EditModePanel.ShowFree)
+local controls = FrameSettings.Create(panel)
+controls:SetPoint("TOP", 0, -HEADER_HEIGHT)
 
 local message = Widgets.Label(panel, "GameFontHighlight", "")
 message:SetPoint("TOP", 0, -HEADER_HEIGHT - 6)
@@ -100,18 +97,9 @@ end
 
 local function Reposition()
     local dialog = EditModeSystemSettingsDialog
-    if mode == "docked" and dialog then
-        panel:SetWidth(math.max(PANEL_WIDTH, dialog:GetWidth() or 0))
-        Attach(panel, dialog, false, 0)
-    elseif EditModeManagerFrame and EditModeManagerFrame:IsShown() then
-        panel:SetWidth(PANEL_WIDTH)
-        panel:ClearAllPoints()
-        panel:SetPoint("TOPLEFT", EditModeManagerFrame, "TOPRIGHT", 6, 0)
-    else
-        panel:SetWidth(PANEL_WIDTH)
-        panel:ClearAllPoints()
-        panel:SetPoint("CENTER")
-    end
+    if not dialog then return end
+    panel:SetWidth(math.max(PANEL_WIDTH, dialog:GetWidth() or 0))
+    Attach(panel, dialog, false, 0)
 end
 
 -- Blizzard moves its dialog into place in the same call that selects a
@@ -135,7 +123,6 @@ local function RefreshPanel()
     resetButton:SetEnabled(path ~= nil and Settings.GetEntry(path) ~= nil)
     if controls:IsShown() then controls:Refresh() end
     UpdateHeight()
-    EditModePlus.Picker:RefreshHighlight()
 end
 
 -- Points the panel at an object. displayName is shown when it has no path.
@@ -151,7 +138,6 @@ local function SetPanelTarget(path, displayName)
         message:SetText(L.NO_STABLE_NAME)
         message:Show()
     end
-    closeButton:SetShown(mode == "free")
     panel:Show()
     RefreshPanel()
     RepositionSoon()
@@ -159,98 +145,19 @@ end
 
 -- Follows Blizzard's settings dialog for a selected Edit Mode system.
 function EditModePanel.ShowDocked(systemFrame)
-    mode = "docked"
-    EditModePlus.Picker:ClearHighlight()
     local name = SafeCall(systemFrame, "GetSystemName") or SafeCall(systemFrame, "GetDebugName")
     SetPanelTarget(Paths.GetPath(systemFrame), name)
 end
 
--- Shows the panel on its own for something picked with "Pick any frame".
-function EditModePanel.ShowFree(path)
-    if EditModeManagerFrame and EditModeSystemSettingsDialog and EditModeSystemSettingsDialog:IsShown() then
-        -- Deselect Blizzard's system; this is Edit Mode's own entry point for it.
-        pcall(EditModeManagerFrame.ClearSelectedSystem, EditModeManagerFrame)
-    end
-    mode = "free"
-    SetPanelTarget(path)
-    EditModePlus.Picker:Highlight(Paths.Resolve(path))
-end
-
-
 function EditModePanel.HidePanel()
     panel:Hide()
-    EditModePlus.Picker:ClearHighlight()
-    mode = nil
 end
-
-controls = FrameSettings.Create(panel, function(path) EditModePanel.ShowFree(path) end)
-controls:SetPoint("TOP", 0, -HEADER_HEIGHT)
-
----------------------------------------------------------------------------
--- Toolbar under the Edit Mode window
----------------------------------------------------------------------------
-
-local toolbar = CreateFrame("Frame", "EditModePlusToolbar", UIParent)
-toolbar.__editModePlusUI = true
-toolbar:SetSize(380, 46)
-toolbar:SetFrameStrata("DIALOG")
-toolbar:SetFrameLevel(210)
-toolbar:EnableMouse(true)
-toolbar:Hide()
-
-Widgets.Border(toolbar)
-
-local toolbarLabel = Widgets.Label(toolbar, "GameFontNormal", L.ADDON_NAME)
-toolbarLabel:SetPoint("LEFT", 16, 0)
-
-local overviewButton = Widgets.Button(toolbar, L.ALL_CHANGES, 100)
-overviewButton:SetPoint("RIGHT", -14, 0)
-overviewButton:SetScript("OnClick", function()
-    EditModePlus.Overview:Toggle()
-end)
-
-local pickButton = Widgets.Button(toolbar, L.PICK_ANY_FRAME, 120)
-pickButton:SetPoint("RIGHT", overviewButton, "LEFT", -6, 0)
-pickButton:SetScript("OnClick", function()
-    local wasShown = panel:IsShown()
-    panel:Hide()
-    EditModePlus.Picker:Start(
-        function(path) EditModePanel.ShowFree(path) end,
-        function()
-            -- Cancelled: bring back whatever was showing.
-            if not panel:IsShown() and wasShown and mode then panel:Show() end
-        end)
-end)
 
 ---------------------------------------------------------------------------
 -- Hooks
 ---------------------------------------------------------------------------
 
--- Sized to its contents; above the Edit Mode window, where it covers less
--- than below it (the cast bar sits there by default).
-local function PlaceToolbar()
-    local width = 16 + (toolbarLabel:GetStringWidth() or 100) + 14
-        + pickButton:GetWidth() + 6 + overviewButton:GetWidth() + 14
-    toolbar:SetWidth(math.max(width, 300))
-    if EditModeManagerFrame then Attach(toolbar, EditModeManagerFrame, true, 2) end
-end
-
-local function OnEnter()
-    PlaceToolbar()
-    toolbar:Show()
-    C_Timer.After(0, function()
-        if toolbar:IsShown() then PlaceToolbar() end
-    end)
-end
-
-local function OnExit()
-    toolbar:Hide()
-    EditModePanel.HidePanel()
-    EditModePlus.Picker:Stop()
-end
-
-EditModePlus.Events.Listen("EditModeEntered", OnEnter)
-EditModePlus.Events.Listen("EditModeExited", OnExit)
+EditModePlus.Events.Listen("EditModeExited", EditModePanel.HidePanel)
 EditModePlus.Events.Listen("SettingsChanged", RefreshPanel)
 EditModePlus.Events.Listen("SettingsApplied", RefreshPanel)
 
@@ -264,22 +171,14 @@ local function Init()
     if type(dialog.AttachToSystemFrame) == "function" then
         hooksecurefunc(dialog, "AttachToSystemFrame", function(_, systemFrame) EditModePanel.ShowDocked(systemFrame) end)
     end
-    dialog:HookScript("OnHide", function()
-        if mode == "docked" then EditModePanel.HidePanel() end
-    end)
+    dialog:HookScript("OnHide", EditModePanel.HidePanel)
     dialog:HookScript("OnSizeChanged", function()
-        if mode == "docked" and panel:IsShown() then Reposition() end
+        if panel:IsShown() then Reposition() end
     end)
-    -- Both windows can be dragged; re-check which side has room afterwards.
+    -- The dialog can be dragged; re-check which side has room afterwards.
     dialog:HookScript("OnDragStop", function()
-        if mode == "docked" and panel:IsShown() then Reposition() end
+        if panel:IsShown() then Reposition() end
     end)
-    mgr:HookScript("OnDragStop", function()
-        if toolbar:IsShown() then PlaceToolbar() end
-        if mode == "free" and panel:IsShown() then Reposition() end
-    end)
-
-    if SafeCall(mgr, "IsEditModeActive") then OnEnter() end
     return true
 end
 

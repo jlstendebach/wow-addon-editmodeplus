@@ -70,7 +70,7 @@ def client(before_load="", track_globals=False):
 
 # --- Loading -------------------------------------------------------------------
 run, ev = client()
-check("files loaded in toc order", FILES == ["Core/Core.lua", "Core/Events.lua", "Core/Paths.lua", "Core/Settings.lua", "Core/Frames.lua", "UI/Widgets.lua", "UI/Picker.lua", "FrameSettings/FrameSettings.lua", "RaidGroups/RaidGroups.lua", "Overview/Overview.lua", "EditModePanel/EditModePanel.lua", "Core/EditModeWatcher.lua"])
+check("files loaded in toc order", FILES == ["Core/Core.lua", "Core/Events.lua", "Core/Paths.lua", "Core/Settings.lua", "Core/Frames.lua", "UI/Widgets.lua", "FrameSettings/FrameSettings.lua", "RaidGroups/RaidGroups.lua", "EditModePanel/EditModePanel.lua", "Core/EditModeWatcher.lua"])
 on_disk = sorted(f.relative_to(ADDON).as_posix() for f in ADDON.rglob("*.lua"))
 check("the .toc loads every file in the addon's folders, and only those", on_disk == sorted(FILES))
 # The README's file list, one table per folder, has every file under its own.
@@ -80,8 +80,11 @@ listed = {"%s/%s" % (folder, f) for folder, table in re.findall(r"^\*\*`(\w+)/`\
 check("the README lists every file under its folder", listed == set(FILES))
 check("version read from the .toc", ev("EditModePlus.VERSION") == TOC_VERSION)
 check("the .toc keeps the placeholder; releases and deploys stamp the real version", TOC_VERSION == "@project-version@")
-check("Options > AddOns has its page", list(ev("__stub.categories").values()) == ["Edit Mode Plus"])
-check("version shown in the window", ev('(function() for _, r in ipairs({EditModePlusFrame:GetRegions()}) do if r.__text == "v" .. EditModePlus.VERSION then return true end end end)()'))
+# Only the extra settings in Edit Mode: no slash command, no window, no bar.
+check("no slash command", ev("SlashCmdList.EDITMODEPLUS") is None and ev("SLASH_EDITMODEPLUS1") is None)
+check("no window, bar or addon compartment entry", ev("EditModePlusFrame") is None and ev("EditModePlusToolbar") is None
+      and ev("EditModePlus_OnAddonCompartmentClick") is None and "AddonCompartmentFunc" not in TOC)
+check("no Options > AddOns page", len(list(ev("__stub.categories").values())) == 0)
 
 # --- Profiles follow the active layout --------------------------------------
 check("profile is the active account layout", ev("EditModePlus.Settings.GetProfileKey()") == "account:Josten")
@@ -107,20 +110,21 @@ run('EditModePlus.Settings.Set("Minimap", "visibility", nil)')
 check("unhide shows it again (Blizzard last wanted it shown)", ev("Minimap:IsShown()") and ev("Minimap:GetParent() == WorldFrame"))
 check("empty entry removed", ev('EditModePlus.Settings.GetEntry("Minimap")') is None)
 run('Minimap:SetParent(UIParent)')
-
 # Edit Mode systems: hide with the built-in method, not Blizzard's Lua override.
-run('EditModePlus.Settings.Set("MultiBarBottomLeft", "visibility", "hide")')
-check("system hidden", not ev("MultiBarBottomLeft:IsShown()"))
+# (The bags have no visibility setting of their own, so ours is theirs.)
+# Edit Mode systems: hide with the built-in method, not Blizzard's Lua override.
+run('EditModePlus.Settings.Set("BagsBar", "visibility", "hide")')
+check("system hidden", not ev("BagsBar:IsShown()"))
 check("system's Lua Hide override not run (no snapped frames broken)", ev("__stub.snapBreaks") == 0)
-run('MultiBarBottomLeft:ShowBase()')
-check("Blizzard's ShowBase can't reveal it", not ev("MultiBarBottomLeft:IsShown()"))
-run('__stub.combat = true; __stub.secure = true; MultiBarBottomLeft:Show(); __stub.secure = false')
-check("shown by Blizzard in combat: invisible instead", ev("MultiBarBottomLeft:IsShown()") and ev("MultiBarBottomLeft:GetAlpha()") == 0)
+run('BagsBar:ShowBase()')
+check("Blizzard's ShowBase can't reveal it", not ev("BagsBar:IsShown()"))
+run('__stub.combat = true; __stub.secure = true; BagsBar:Show(); __stub.secure = false')
+check("shown by Blizzard in combat: invisible instead", ev("BagsBar:IsShown()") and ev("BagsBar:GetAlpha()") == 0)
 check("nothing blocked doing it", len(list(ev("__stub.blocked").values())) == 0)
 run('__stub.combat = false; __stub.Fire("PLAYER_REGEN_ENABLED")')
-check("after combat: properly hidden, opacity restored", not ev("MultiBarBottomLeft:IsShown()") and ev("MultiBarBottomLeft:GetAlpha()") == 1)
-run('EditModePlus.Settings.Clear("MultiBarBottomLeft")')
-check("system back", ev("MultiBarBottomLeft:IsShown()") and ev("__stub.snapBreaks") == 0)
+check("after combat: properly hidden, opacity restored", not ev("BagsBar:IsShown()") and ev("BagsBar:GetAlpha()") == 1)
+run('EditModePlus.Settings.Clear("BagsBar")')
+check("system back", ev("BagsBar:IsShown()") and ev("__stub.snapBreaks") == 0)
 
 # --- Opacity multiplies Blizzard's own --------------------------------------
 run('EditModePlus.Settings.Set("Minimap", "alpha", 0.5)')
@@ -143,7 +147,7 @@ local ok, err = pcall(EditModeManagerFrame.EnterEditMode, EditModeManagerFrame)
 return ok, tostring(err)
 ''')
 check("entering Edit Mode with Status Bar 2 hidden doesn't error " + ("" if enter[0] else enter[1]), enter[0])
-check("Edit Mode finished entering", ev("EditModePlus.Settings.IsEditMode()") and ev("EditModePlusToolbar:IsShown()"))
+check("Edit Mode finished entering", ev("EditModePlus.Settings.IsEditMode()"))
 check("hidden bar shows faded in Edit Mode", ev("SecondaryStatusTrackingBarContainer:IsShown()") and abs(ev("SecondaryStatusTrackingBarContainer:GetAlpha()") - 0.3) < 1e-6)
 exit_ = run('''
 local ok, err = pcall(EditModeManagerFrame.ExitEditMode, EditModeManagerFrame)
@@ -170,39 +174,23 @@ run('EditModePlus.Settings.Set("MainActionBar.EndCaps.LeftEndCap", "strata", nil
 check("reset restores Blizzard's last strata", ev("MainActionBar.EndCaps.LeftEndCap:GetFrameStrata()") == "MEDIUM")
 run('MainActionBar:SetFrameStrata("MEDIUM")')
 
-# --- Texture layers ----------------------------------------------------------
-run('EditModePlus.Settings.Set("MainActionBar.EndCaps.LeftEndCap.Texture", "layer", "BACKGROUND")')
-run('EditModePlus.Settings.Set("MainActionBar.EndCaps.LeftEndCap.Texture", "sublevel", -8)')
-lay = ev("{MainActionBar.EndCaps.LeftEndCap.Texture:GetDrawLayer()}")
-check("texture layer set", lay[1] == "BACKGROUND" and lay[2] == -8)
-run('EditModePlus.Settings.Clear("MainActionBar.EndCaps.LeftEndCap.Texture")')
-lay = ev("{MainActionBar.EndCaps.LeftEndCap.Texture:GetDrawLayer()}")
-check("clear restores texture layer", lay[1] == "OVERLAY" and lay[2] == 5)
-
 # --- Combat ------------------------------------------------------------------
 run('__stub.combat = true')
-run('EditModePlus.Settings.Set("MultiBarBottomLeft", "visibility", "hide")')
+run('EditModePlus.Settings.Set("BagsBar", "visibility", "hide")')
 check("no blocked actions in combat", len(list(ev("__stub.blocked").values())) == 0)
-check("pending in combat", ev('EditModePlus.Frames.GetStatus("MultiBarBottomLeft")') == "pending")
+check("pending in combat", ev('EditModePlus.Frames.GetStatus("BagsBar")') == "pending")
 run('__stub.combat = false; __stub.Fire("PLAYER_REGEN_ENABLED")')
-check("applied after combat", not ev("MultiBarBottomLeft:IsVisible()"))
+check("applied after combat", not ev("BagsBar:IsVisible()"))
 check("still no snapped frames broken", ev("__stub.snapBreaks") == 0)
-run('EditModePlus.Settings.Clear("MultiBarBottomLeft")')
-check("bar back", ev("MultiBarBottomLeft:IsVisible()"))
+run('EditModePlus.Settings.Clear("BagsBar")')
+check("bar back", ev("BagsBar:IsVisible()"))
 
 # --- Edit Mode: docked panel -------------------------------------------------
 run('EditModeManagerFrame:EnterEditMode()')
 check("edit mode flag", ev("EditModePlus.Settings.IsEditMode()"))
-check("toolbar shown", ev("EditModePlusToolbar:IsShown()"))
 run('EditModeManagerFrame:SelectSystemFrame(MultiBarBottomLeft)')
 check("panel docks to Blizzard's dialog", ev("EditModePlusPanel:IsShown()"))
 check("panel targets the selected system", ev("EditModePlus.EditModePanel._test.Target()") == "MultiBarBottomLeft")
-check("toolbar above the Edit Mode window when it fits", ev("(EditModePlusToolbar:GetPoint(1))") == "BOTTOM"
-      and ev("select(2, EditModePlusToolbar:GetPoint(1)) == EditModeManagerFrame"))
-run('EditModeManagerFrame.__rect = { 728, 360, 465, 700 }; EditModeManagerFrame:GetScript("OnDragStop")(EditModeManagerFrame)')
-check("toolbar goes below when the window is at the top of the screen", ev("(EditModePlusToolbar:GetPoint(1))") == "TOP")
-run('EditModeManagerFrame.__rect = { 728, 330, 465, 690 }; EditModeManagerFrame:GetScript("OnDragStop")(EditModeManagerFrame)')
-check("toolbar wide enough for its label", ev("EditModePlusToolbar:GetWidth()") >= 16 + 100 + 14 + 120 + 6 + 100 + 14)
 check("panel below the dialog when it fits", ev("(EditModePlusPanel:GetPoint(1))") == "TOP"
       and ev("(select(3, EditModePlusPanel:GetPoint(1)))") == "BOTTOM")
 run('EditModeSystemSettingsDialog:Hide()')
@@ -251,7 +239,7 @@ check("system revert leaves others staged", ev('EditModePlus.Settings.GetEntry("
 
 # --- Edit Mode: exit with unsaved changes ------------------------------------
 run('EditModeManagerFrame:ExitEditMode()')
-check("toolbar hidden on exit", not ev("EditModePlusToolbar:IsShown()"))
+check("panel hidden on exit", not ev("EditModePlusPanel:IsShown()"))
 check("asks about unsaved changes", list(ev("__stub.popups").values())[-1:] == ["EDITMODEPLUS_UNSAVED_CHANGES"])
 check("change still previewed while asking", abs(ev("Minimap:GetAlpha()") - 0.5) < 1e-6)
 run('StaticPopupDialogs.EDITMODEPLUS_UNSAVED_CHANGES.OnAccept()')
@@ -517,8 +505,11 @@ check("the damage meter's Transparency is its Opacity: no Opacity row of ours", 
 run('BuffFrame.__hidesOpacity = true; EditModeManagerFrame:SelectSystemFrame(BuffFrame)')
 check("a setting Edit Mode doesn't show for this system: ours shows", "Opacity" in panel_rows())
 run('BuffFrame.__hidesOpacity = nil')
-run('EditModePlus.EditModePanel.ShowFree("Minimap")')
-check("not an Edit Mode system: every row shows", all(r in panel_rows() for r in ("Visibility", "Opacity", "Strata")))
+run('EditModeManagerFrame:SelectSystemFrame(BagsBar)')
+check("a system without those settings of its own: every row shows", all(r in panel_rows() for r in ("Visibility", "Opacity", "Strata")))
+run('EditModeManagerFrame:SelectSystemFrame(MainActionBar.EndCaps.LeftEndCap)')
+rows = panel_rows()
+check("the gryphons have Edit Mode's Hide, so no Visibility row of ours", "Visibility" not in rows and "Strata" in rows)
 # Saved before this version: removed at login from every layout, the frame
 # goes back to Edit Mode's own setting, and chat says so once.
 run, ev = client('''EditModePlusDB = { profiles = {
@@ -539,97 +530,59 @@ run('EditModeManagerFrame:EnterEditMode(); EditModeManagerFrame:SelectSystemFram
 check("...and its row isn't there", "Opacity" not in panel_rows())
 run('EditModeManagerFrame:ExitEditMode()')
 
-# --- Picker ------------------------------------------------------------------
-run, ev = client()
-run('''
-__picked = nil
-EditModePlus.Picker:Start(function(p) __picked = p end, function() __done = true end)
-__stub.cursor = {530, 50}
-EditModePlusPicker:GetScript("OnUpdate")(EditModePlusPicker, 1)
-''')
-offered = []
-for _ in range(5):
-    offered.append(ev("EditModePlus.Picker._test.Current()"))
-    run('EditModePlusPicker:GetScript("OnMouseWheel")(EditModePlusPicker, -1)')
-run('EditModePlus.Picker:Stop()')
-check("picker never offers Edit Mode's selection box", offered and not any(p and "Selection" in p for p in offered))
-run('''
-__picked = nil
-EditModePlus.Picker:Start(function(p) __picked = p end)
-__stub.cursor = {530, 50}
-EditModePlusPicker:GetScript("OnUpdate")(EditModePlusPicker, 1)
-EditModePlusPicker:GetScript("OnMouseDown")(EditModePlusPicker, "LeftButton")
-''')
-check("picker finds the gryphon", ev("__picked") in ("MainActionBar.EndCaps.LeftEndCap", "MainActionBar.EndCaps.LeftEndCap.Texture"))
-check("done callback", ev("__done") == True)
-
-# --- Free panel in Edit Mode -------------------------------------------------
-run, ev = client()
-run('EditModeManagerFrame:EnterEditMode()')
-run('EditModeManagerFrame:SelectSystemFrame(MultiBarBottomLeft)')
-run('EditModePlus.EditModePanel.ShowFree("Minimap")')
-check("free panel shown", ev("EditModePlusPanel:IsShown()") and ev("EditModePlus.EditModePanel._test.Target()") == "Minimap")
-check("Blizzard selection cleared", not ev("EditModeSystemSettingsDialog:IsShown()"))
-run('EditModeManagerFrame:ExitEditMode()')
-check("panel hidden on exit", not ev("EditModePlusPanel:IsShown()"))
+# --- Only Edit Mode systems have settings ------------------------------------
+# Older versions could pick any frame or texture. Their settings are removed
+# at login, in every layout, and chat names each; the frame goes back to how
+# Blizzard left it. One that isn't loaded yet waits until it is.
+run, ev = client('''EditModePlusDB = { profiles = {
+    ["account:Josten"] = { entries = {
+        ActionButton1 = { visibility = "hide" },
+        ["MainActionBar.EndCaps.LeftEndCap.Texture"] = { layer = "BACKGROUND", sublevel = -8 },
+        ["MainActionBar.EndCaps.LeftEndCap"] = { strata = "LOW", visibility = "hide" },
+        LateFrame = { alpha = 0.5 },
+    } },
+    ["preset:Modern"] = { entries = { ActionButton1 = { strata = "HIGH" } } },
+} }''')
+entries = 'EditModePlusDB.profiles["account:Josten"].entries'
+check("settings for something Edit Mode can't select are removed",
+      ev(entries + ".ActionButton1") is None and ev(entries + '["MainActionBar.EndCaps.LeftEndCap.Texture"]') is None)
+check("...in every layout", ev('EditModePlusDB.profiles["preset:Modern"].entries.ActionButton1') is None)
+check("...and the frame is back", ev("ActionButton1:IsShown()"))
+check("a system's settings are kept, less the gryphons' own Hide",
+      ev(entries + '["MainActionBar.EndCaps.LeftEndCap"].strata') == "LOW"
+      and ev(entries + '["MainActionBar.EndCaps.LeftEndCap"].visibility') is None)
+said = [t for t in ev("__stub.printed").values() if "only changes what Edit Mode can select" in t]
+check("chat names each removed one once", sorted(said) == sorted(set(said)) and len(said) == 2
+      and any("ActionButton1" in t for t in said) and any("LeftEndCap.Texture" in t for t in said))
+check("one not loaded yet is kept for now", ev(entries + ".LateFrame.alpha") == 0.5)
+run('LateFrame = CreateFrame("Frame", "LateFrame", UIParent); __stub.Fire("ADDON_LOADED", "SomeAddon")')
+check("...and removed once it loads and isn't a system", ev(entries + ".LateFrame") is None
+      and abs(ev("LateFrame:GetAlpha()") - 1) < 1e-6
+      and len([t for t in ev("__stub.printed").values() if "LateFrame" in t]) == 1)
 
 # --- The settings block: dropdowns drive settings ----------------------------
 run, ev = client()
-run('SlashCmdList.EDITMODEPLUS("")')
-check("the overview says which layout it shows", ev('(function() for _, r in ipairs({EditModePlusFrame:GetRegions()}) do if r.__text == "Layout: Josten" then return true end end end)()'))
-run('EditModePlus.Settings.Set("CompactRaidFrameContainer", "groupsPerLine", 4)')
-check("the overview lists a feature's own setting", "wrap after 4" in ev('EditModePlus.FrameSettings.Summary("CompactRaidFrameContainer")'))
-run('EditModePlus.Settings.Clear("CompactRaidFrameContainer")')
-run('EditModePlus.Overview:Select("MultiBarBottomLeft")')
-picked = run('''
--- Find the visibility dropdown of the overview's controls: first menu with "Hidden".
-local result
-local seen = {}
-local function scan(t)
-  if seen[t] or result then return end
-  seen[t] = true
-  for _, v in pairs(t) do
-    if type(v) == "table" then
-      if rawget(v, "__menu") and rawget(v, "__parent") then
-        local ok = pcall(v.__Choose, v, "Hidden")
-        if ok then result = v return end
-      end
-      scan(v)
-    end
-  end
-end
--- The block's frames are children created via CreateFrame, reachable through __parent links only,
--- so walk every frame the stub created.
-local f = EnumerateFrames()
-while f and not result do
-  if rawget(f, "__menu") then
-    local p = f
-    local inOverview = false
-    for _ = 1, 10 do p = rawget(p, "__parent"); if not p then break end; if p == EditModePlusFrame then inOverview = true end end
-    if inOverview then
-      local ok = pcall(f.__Choose, f, "Hidden")
-      if ok then result = f end
-    end
-  end
-  f = EnumerateFrames(f)
-end
-return result ~= nil
-''')
-check("choosing Hidden in the dropdown hides the bar", picked and not ev("MultiBarBottomLeft:IsVisible()"))
-strata = run('''
+run('EditModeManagerFrame:EnterEditMode(); EditModeManagerFrame:SelectSystemFrame(MultiBarBottomLeft)')
+def choose(text):
+    """Chooses text in the first dropdown of the Edit Mode panel that offers it."""
+    return run('''
 local f = EnumerateFrames()
 while f do
-  if rawget(f, "__menu") then
-    local p, inOverview = f, false
-    for _ = 1, 10 do p = rawget(p, "__parent"); if not p then break end; if p == EditModePlusFrame then inOverview = true end end
-    if inOverview and pcall(f.__Choose, f, "HIGH") then return true end
+  if rawget(f, "__menu") and f:IsVisible() then
+    local p, inPanel = f, false
+    for _ = 1, 10 do p = rawget(p, "__parent"); if not p then break end; if p == EditModePlusPanel then inPanel = true end end
+    if inPanel and pcall(f.__Choose, f, "%s") then return true end
   end
   f = EnumerateFrames(f)
 end
 return false
-''')
-check("choosing a strata applies it", strata and ev("MultiBarBottomLeft:GetFrameStrata()") == "HIGH")
-run('EditModePlus.Settings.Clear("MultiBarBottomLeft")')
+''' % text)
+check("choosing a strata applies it", choose("HIGH") and ev("MultiBarBottomLeft:GetFrameStrata()") == "HIGH")
+run('EditModeManagerFrame:SelectSystemFrame(Minimap)')
+check("choosing Hidden hides it (a ghost while editing)", choose("Hidden") and abs(ev("Minimap:GetAlpha()") - 0.3) < 1e-6)
+run('EditModeManagerFrame:SaveLayoutChanges(); EditModeManagerFrame:ExitEditMode()')
+check("...and hidden after Save", not ev("Minimap:IsVisible()")
+      and ev('EditModePlusDB.profiles["account:Josten"].entries.MultiBarBottomLeft.strata') == "HIGH")
 
 # =============================================================================
 # The rules (docs/architecture.md). Keep these at the end of the file.
@@ -643,12 +596,12 @@ run('EditModePlus.Settings.Clear("MultiBarBottomLeft")')
 # its module by its folder; a folder that's added needs its module here (and in
 # the architecture document).
 MODULE_FOLDER = {"Core": "Core", "UI": "UI kit", "FrameSettings": "Frame settings",
-                 "EditModePanel": "Edit Mode panel", "Overview": "Overview", "RaidGroups": "Raid groups"}
+                 "EditModePanel": "Edit Mode panel", "RaidGroups": "Raid groups"}
 MODULE_OF = {name: MODULE_FOLDER[name.split("/")[0]] for name in FILES
              if "/" in name and name.split("/")[0] in MODULE_FOLDER}
-LAYER = {"Core": 0, "UI kit": 1, "Frame settings": 2, "Edit Mode panel": 3, "Overview": 3, "Raid groups": 3}
+LAYER = {"Core": 0, "UI kit": 1, "Frame settings": 2, "Edit Mode panel": 3, "Raid groups": 3}
 # Feature to feature (the architecture document's rule 2).
-ALLOWED_ACROSS = {("Edit Mode panel", "Overview")}
+ALLOWED_ACROSS = set()
 ARCHITECTURE = (ADDON.parent / "docs" / "architecture.md").read_text()
 
 
@@ -801,22 +754,20 @@ check("every test-only helper is used by a test" + (" (unused: %s)" % ", ".join(
 
 # --- Globals -------------------------------------------------------------------------
 # No global table: the addon's own is private (rule 5). Its globals are only
-# what the game needs by name: the saved variables, the slash command, the
-# addon compartment function and named frames. Set at load or later.
+# what the game needs by name: the saved variables and named frames. Set at
+# load or later.
 run, ev = client(track_globals=True)
 run('''
 EditModeManagerFrame:EnterEditMode()
 EditModeManagerFrame:SelectSystemFrame(MultiBarBottomLeft)
 EditModePlus.Settings.Set("Minimap", "alpha", 0.5)
 EditModeManagerFrame:ExitEditMode()
-SlashCmdList.EDITMODEPLUS("")
 ''')
 made = set(ev("__newglobals").values()) | ADDED_GLOBALS
 check("the addon defines no global EditModePlus", "EditModePlus" not in made)
-stray = sorted(g for g in made if g not in ("EditModePlusDB", "EditModePlus_OnAddonCompartmentClick")
-               and not re.match(r"^SLASH_EDITMODEPLUS\d$", g) and not re.match(r"^EditModePlus[A-Z]\w*$", g))
+stray = sorted(g for g in made if g != "EditModePlusDB" and not re.match(r"^EditModePlus[A-Z]\w*$", g))
 check("no Lua errors along the way", ev("#__stub.errors") == 0)
-check("its only globals are saved variables, the slash command, the compartment function and named frames"
+check("its only globals are its saved variables and named frames"
       + (" (%s)" % ", ".join(stray) if stray else ""), not stray)
 
 print()

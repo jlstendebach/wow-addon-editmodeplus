@@ -19,7 +19,6 @@ EditModePlus.Events = Events
 Events.KNOWN = {
     SettingsChanged = true,
     SettingsApplied = true,
-    EditModeEntered = true,
     EditModeExited = true,
 }
 

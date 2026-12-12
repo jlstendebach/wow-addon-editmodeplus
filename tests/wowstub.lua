@@ -193,6 +193,16 @@ function Object:__Selected()
 end
 function Object:GetScript(name) return self.__scripts[name] end
 function Object:RegisterEvent(e) eventFrames[#eventFrames + 1] = { self, e } end
+function Object:UnregisterEvent(e)
+  for i = #eventFrames, 1, -1 do
+    if eventFrames[i][1] == self and eventFrames[i][2] == e then table.remove(eventFrames, i) end
+  end
+end
+function Object:UnregisterAllEvents()
+  for i = #eventFrames, 1, -1 do
+    if eventFrames[i][1] == self then table.remove(eventFrames, i) end
+  end
+end
 function Object:Click() local f = self.__scripts.OnClick; if f then f(self, "LeftButton") end end
 function Object:GetText() return self.__text or "" end
 function Object:SetText(t) self.__text = t end
@@ -205,7 +215,9 @@ local KIND = { SetFrameStrata=1, GetFrameStrata=1, SetFrameLevel=1, GetFrameLeve
 setmetatable(Object, { __index = function(_, k) if KIND[k] or not k:match("^%u") then return nil end return function() end end })
 
 stub.Fire = function(event, ...)
-  for _, pair in ipairs(eventFrames) do
+  local pairs_ = {}
+  for i, pair in ipairs(eventFrames) do pairs_[i] = pair end   -- a handler may unregister
+  for _, pair in ipairs(pairs_) do
     if pair[2] == event then
       local fn = pair[1].__scripts.OnEvent
       if fn then fn(pair[1], event, ...) end
@@ -396,7 +408,20 @@ function MultiBarBottomLeft:HideOverride() stub.snapBreaks = stub.snapBreaks + 1
 function MultiBarBottomLeft:SetShownOverride(shown) if shown then return self:Show() else return self:Hide() end end
 MultiBarBottomLeft.SetShown = MultiBarBottomLeft.SetShownOverride
 MultiBarBottomLeft.Hide = MultiBarBottomLeft.HideOverride
+-- The bags bar: an Edit Mode system with no visibility setting of its own,
+-- protected here and with the same Lua Hide overrides.
+BagsBar = CreateFrame("Frame", "BagsBar", UIParent)
+BagsBar.__protected = true
+BagsBar.system = 14
+function BagsBar:GetSystemName() return "Bags" end
+BagsBar.SetShownBase = BagsBar.SetShown
+BagsBar.HideBase = BagsBar.Hide
+BagsBar.HideOverride = MultiBarBottomLeft.HideOverride
+BagsBar.SetShownOverride = MultiBarBottomLeft.SetShownOverride
+BagsBar.SetShown = BagsBar.SetShownOverride
+BagsBar.Hide = BagsBar.HideOverride
 Minimap = CreateFrame("Frame", "Minimap", UIParent)
+Minimap.system = 2  -- in the game the system is MinimapCluster; the stub keeps one frame
 Minimap.__rect = { 1700, 860, 200, 200 }
 
 -- Raid frames: a flow container of group frames that hold secure unit buttons.
@@ -423,6 +448,7 @@ function FlowContainer_DoLayout(container)
 end
 CompactRaidFrameContainer = CreateFrame("Frame", "CompactRaidFrameContainer", UIParent)
 CompactRaidFrameContainer.__rect = { 10, 600, 576, 120 }
+CompactRaidFrameContainer.system = 3  -- the raid frames' Edit Mode system (UnitFrame, Raid)
 -- Protected only through its group frames (below), which hold secure unit
 -- buttons, as in the game.
 CompactRaidFrameContainer.flowOrientation = "vertical"
@@ -461,6 +487,7 @@ StatusTrackingBarManager = CreateFrame("Frame", "StatusTrackingBarManager", UIPa
 stub.layoutChecks = 0
 rawset(StatusTrackingBarManager, "CheckForLayoutChange", function() stub.layoutChecks = stub.layoutChecks + 1 end)
 SecondaryStatusTrackingBarContainer = CreateFrame("Frame", "SecondaryStatusTrackingBarContainer", StatusTrackingBarManager)
+SecondaryStatusTrackingBarContainer.system = 15
 SecondaryStatusTrackingBarContainer.shownBarIndex = 1   -- e.g. reputation
 SecondaryStatusTrackingBarContainer.__rect = { 700, 80, 500, 12 }
 function SecondaryStatusTrackingBarContainer:GetStatusTrackingManager() return self:GetParent() end
@@ -486,7 +513,9 @@ Enum = { EditModeLayoutType = { Preset = 0, Account = 1, Character = 2, Override
 -- Edit Mode's own settings, per system (EditModeSettingDisplayInfo.lua), and
 -- each system's enum of them (Enum.EditMode<System>Setting). Only a few, with
 -- the stub's own values. Systems say which they show (ShouldShowSetting).
-Enum.EditModeSystem = { ActionBar = 0, AuraFrame = 6, MainActionBarEndCap = 30, DamageMeter = 33 }
+Enum.EditModeSystem = { ActionBar = 0, Minimap = 2, UnitFrame = 3, AuraFrame = 6, Bags = 14, StatusTrackingBar = 15,
+  MainActionBarEndCap = 30, DamageMeter = 33 }
+Enum.EditModeMainActionBarEndCapSetting = { Hidden = 0 }
 Enum.EditModeDamageMeterSetting = { Style = 0, Transparency = 6, BackgroundTransparency = 7, Visibility = 9 }
 Enum.EditModeActionBarSetting = { Orientation = 0, NumRows = 1, VisibleSetting = 5, HideBarArt = 6 }
 Enum.EditModeAuraFrameSetting = { Orientation = 0, IconSize = 4, Opacity = 7, VisibleSetting = 8 }
@@ -494,12 +523,14 @@ EditModeSettingDisplayInfoManager = { systemSettingDisplayInfo = {
   [0] = { { setting = 0 }, { setting = 1 }, { setting = 5 }, { setting = 6 } },
   [6] = { { setting = 0 }, { setting = 4 }, { setting = 7 }, { setting = 8 } },
   [33] = { { setting = 0 }, { setting = 6 }, { setting = 7 }, { setting = 9 } },
+  [30] = { { setting = 0 } },
 } }
 function EditModeSettingDisplayInfoManager:GetSystemSettingDisplayInfo(system)
   return self.systemSettingDisplayInfo[system]
 end
 local function ShowsEverySetting() return true end
 MainActionBar.ShouldShowSetting = ShowsEverySetting
+MainActionBar.EndCaps.LeftEndCap.ShouldShowSetting = ShowsEverySetting
 MultiBarBottomLeft.ShouldShowSetting = ShowsEverySetting
 -- The buff frame: an Edit Mode system with its own Opacity and Visibility.
 -- __hidesOpacity stands for a system that has the setting but doesn't show it.

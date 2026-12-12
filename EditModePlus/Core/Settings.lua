@@ -16,7 +16,7 @@ local Settings = {}
 EditModePlus.Settings = Settings
 
 -- The fields an entry can hold. Features add their own (AddField).
-local FIELDS = { "visibility", "alpha", "strata", "level", "layer", "sublevel" }
+local FIELDS = { "visibility", "alpha", "strata", "level" }
 
 local db                 -- EditModePlusDB once loaded
 local profileKey         -- key of the active layout's profile
@@ -201,13 +201,6 @@ end
 -- Editing
 ---------------------------------------------------------------------------
 
-function Settings.GetSortedPaths()
-    local paths = {}
-    for path in pairs(Settings.GetEntries()) do paths[#paths + 1] = path end
-    table.sort(paths, function(a, b) return a:lower() < b:lower() end)
-    return paths
-end
-
 -- Sets one field (nil clears it). An entry with nothing set is removed.
 function Settings.Set(path, key, value)
     local entries = WritableEntries()
@@ -270,6 +263,23 @@ function Settings.DropField(path, field)
     return found
 end
 
+-- Removes an object's settings from every layout, saved or staged. Returns
+-- whether it had any.
+function Settings.DropPath(path)
+    if not db then return false end
+    local found = false
+    local function Drop(entries)
+        if entries and entries[path] then
+            entries[path] = nil
+            found = true
+        end
+    end
+    Drop(staged)
+    for _, profile in pairs(db.profiles) do Drop(profile.entries) end
+    if found then Changed(path) end
+    return found
+end
+
 -- Every object with settings in any layout, saved or staged.
 function Settings.AllPaths()
     local seen, paths = {}, {}
@@ -282,24 +292,6 @@ function Settings.AllPaths()
     for _, profile in pairs(db and db.profiles or EMPTY) do Add(profile.entries) end
     table.sort(paths)
     return paths
-end
-
-function Settings.ClearAll()
-    local entries = WritableEntries()
-    if not entries then return end
-    for path in pairs(entries) do entries[path] = nil end
-    Changed()
-end
-
--- /emp debug
-function Settings.IsDebug()
-    return db and db.debug and true or false
-end
-
-function Settings.ToggleDebug()
-    if not db then return nil end
-    db.debug = not db.debug
-    return db.debug
 end
 
 ---------------------------------------------------------------------------
@@ -316,6 +308,7 @@ events:SetScript("OnEvent", function(_, event, arg1)
             db = EditModePlusDB
             db.profiles = db.profiles or {}
             db.version = 1
+            db.debug = nil  -- /emp debug, before it went
         end
     elseif event == "PLAYER_LOGIN" then
         C_Timer.After(5, function()

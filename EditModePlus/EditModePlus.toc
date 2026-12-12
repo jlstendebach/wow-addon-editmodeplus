@@ -1,11 +1,10 @@
 ## Interface: 16001
 ## Title: Edit Mode Plus
-## Notes: Change the visibility, opacity and draw order of anything on screen, right in Edit Mode.
+## Notes: More settings in Edit Mode: visibility, opacity and draw order for its systems, and raid groups that wrap.
 ## Author: Josh
 ## Version: @project-version@
 ## SavedVariables: EditModePlusDB
 ## IconTexture: Interface\Icons\INV_Misc_Spyglass_03
-## AddonCompartmentFunc: EditModePlus_OnAddonCompartmentClick
 
 Core\Core.lua
 Core\Events.lua
@@ -13,9 +12,7 @@ Core\Paths.lua
 Core\Settings.lua
 Core\Frames.lua
 UI\Widgets.lua
-UI\Picker.lua
 FrameSettings\FrameSettings.lua
 RaidGroups\RaidGroups.lua
-Overview\Overview.lua
 EditModePanel\EditModePanel.lua
 Core\EditModeWatcher.lua
