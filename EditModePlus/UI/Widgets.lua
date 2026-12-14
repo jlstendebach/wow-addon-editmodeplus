@@ -1,6 +1,6 @@
 -- The UI kit's widgets: labels, buttons, rows, dropdowns, sliders and
--- borders that look like Edit Mode's own (docs/ui-design.md). Every window of
--- the addon is built from these.
+-- borders that look like Edit Mode's own (docs/ui-design.md). The Edit Mode
+-- panel is built from these.
 
 local _, ns = ...
 local EditModePlus = ns.EditModePlus

@@ -31,9 +31,8 @@ local function Do(obj, method, ...)
     local fn = obj[method]
     if type(fn) ~= "function" then return false end
     busy[obj] = true
-    local ok, err = pcall(fn, obj, ...)
+    local ok = pcall(fn, obj, ...)
     busy[obj] = nil
-    if not ok then EditModePlus.Debug(method .. " failed: " .. tostring(err)) end
     return ok
 end
 
@@ -54,9 +53,8 @@ local function DoRaw(obj, method, ...)
     local fn = RawMethod(obj, method)
     if type(fn) ~= "function" then return false end
     busy[obj] = true
-    local ok, err = pcall(fn, obj, ...)
+    local ok = pcall(fn, obj, ...)
     busy[obj] = nil
-    if not ok then EditModePlus.Debug(method .. " failed: " .. tostring(err)) end
     return ok
 end
 
@@ -74,12 +72,6 @@ function Frames.Describe(obj)
     if d.kind == "frame" then
         d.strata = touched.strata and orig.strata or SafeCall(obj, "GetFrameStrata")
         d.level = touched.level and orig.level or SafeCall(obj, "GetFrameLevel")
-    elseif d.kind == "region" then
-        if touched.layer then
-            d.layer, d.sublevel = orig.layer, orig.sublevel
-        else
-            d.layer, d.sublevel = SafeCall(obj, "GetDrawLayer")
-        end
     end
     d.alpha = touched.alpha and orig.alpha or SafeCall(obj, "GetAlpha")
     return d
@@ -217,24 +209,6 @@ local function ApplyLevel(obj, s, e)
     end
 end
 
-local function ApplyLayer(obj, s, e)
-    if e.layer or e.sublevel then
-        if not s.touched.layer then
-            s.orig.layer, s.orig.sublevel = SafeCall(obj, "GetDrawLayer")
-            s.touched.layer = true
-        end
-        local layer = e.layer or s.orig.layer or "ARTWORK"
-        local sublevel = e.sublevel or s.orig.sublevel or 0
-        local curLayer, curSublevel = SafeCall(obj, "GetDrawLayer")
-        if curLayer ~= layer or curSublevel ~= sublevel then
-            Do(obj, "SetDrawLayer", layer, sublevel)
-        end
-    elseif s.touched.layer then
-        if s.orig.layer then Do(obj, "SetDrawLayer", s.orig.layer, s.orig.sublevel or 0) end
-        s.touched.layer = nil
-    end
-end
-
 local Hook -- defined below
 
 -- Applies (or, for an untracked path, undoes) settings. Returns a status:
@@ -268,8 +242,6 @@ function Frames.Apply(path)
     if kind == "frame" then
         ApplyStrata(obj, s, e)
         ApplyLevel(obj, s, e)
-    else
-        ApplyLayer(obj, s, e)
     end
     return "ok"
 end
@@ -371,15 +343,6 @@ function Hook(obj)
             if busy[self] then return end
             local s = state[self]
             if s and s.touched.level and Readable(level) then s.orig.level = level end
-            Reapply(self)
-        end)
-    else
-        hook("SetDrawLayer", function(self, layer, sublevel)
-            if busy[self] then return end
-            local s = state[self]
-            if s and s.touched.layer and Readable(layer) then
-                s.orig.layer, s.orig.sublevel = layer, Readable(sublevel) or 0
-            end
             Reapply(self)
         end)
     end

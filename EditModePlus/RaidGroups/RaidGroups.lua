@@ -417,7 +417,6 @@ EditModePlus.FrameSettings.AddRow({
             return { hint:format(perLine + 1) }
         end
     end,
-    summary = function(perLine) return L.SUMMARY_WRAP:format(perLine) end,
 })
 
 EditModePlus.Events.Listen("SettingsChanged", RaidGroups.Apply)

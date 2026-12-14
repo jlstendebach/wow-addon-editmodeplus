@@ -1,6 +1,6 @@
 -- Watching Edit Mode (Core): settings follow Edit Mode's layouts, Save and
--- Revert, and the rest of the addon hears when Edit Mode opens and closes
--- (EditModeEntered, EditModeExited).
+-- Revert, and the rest of the addon hears when Edit Mode closes
+-- (EditModeExited).
 --
 -- Everything here only reads Edit Mode's state and hooks it after the fact
 -- (hooksecurefunc / HookScript). Nothing writes into Blizzard's frames or
@@ -59,12 +59,6 @@ local function ActiveLayoutInfo()
     return EditModeManagerFrame and SafeCall(EditModeManagerFrame, "GetActiveLayoutInfo")
 end
 
--- The active Edit Mode layout's name, or nil before Edit Mode has one.
-function EditModeWatcher.LayoutName()
-    local info = ActiveLayoutInfo()
-    return info and EditModePlus.Readable(info.layoutName)
-end
-
 ---------------------------------------------------------------------------
 -- Edit Mode's own settings
 ---------------------------------------------------------------------------
@@ -74,13 +68,14 @@ end
 -- such name in Forever's Edit Mode (build 71346): Opacity (unit frames,
 -- buffs, the objective tracker, swing timer, cooldown viewers, personal
 -- resource display), Transparency (damage meter, encounter events),
--- VisibleSetting and Visibility. BackgroundTransparency only fades a
+-- VisibleSetting, Visibility and Hidden. BackgroundTransparency only fades a
 -- background, so it isn't one.
 local OWN_SETTING_FIELDS = {
     Opacity = "alpha",
     Transparency = "alpha",
     VisibleSetting = "visibility",
     Visibility = "visibility",
+    Hidden = "visibility",  -- the gryphons' (MainActionBarEndCap)
 }
 
 -- Which of our fields (field -> true) Edit Mode's own settings dialog already
@@ -124,29 +119,46 @@ local function RetryLayout(triesLeft)
     C_Timer.After(1, function() RetryLayout(triesLeft - 1) end)
 end
 
--- A setting of ours on a frame whose own Edit Mode settings already do the
--- same (saved before Edit Mode Plus left those out) is removed, in every
--- layout, and chat says so once: the frame goes back to what Edit Mode's
--- own setting says. Runs after Blizzard has applied a layout, when its
--- systems know their settings (HasSetting).
-local function DropRepeatedSettings()
+-- Whether Edit Mode can select this frame (an Edit Mode system): the only
+-- frames Edit Mode Plus changes.
+local function IsSystem(obj)
+    return type(obj) == "table" and obj.system ~= nil
+end
+
+-- Saved settings Edit Mode Plus no longer offers are removed, in every
+-- layout, and chat names each once, so nothing keeps applying that can't be
+-- seen or changed:
+--  * settings on anything that isn't an Edit Mode system (picked with the
+--    picker, before it went);
+--  * a setting on a system whose own Edit Mode settings already do the same
+--    (saved before those rows were left out); the frame then follows Edit
+--    Mode's own setting.
+-- Runs after Blizzard has applied a layout, when its systems know their
+-- settings (HasSetting), and after other addons load. Objects that don't
+-- exist (yet) are left alone.
+local function TidySettings()
     for _, path in ipairs(Settings.AllPaths()) do
         local obj = Paths.Resolve(path)
-        for field in pairs(obj and EditModeWatcher.OwnSettings(obj) or {}) do
-            local old = Settings.DropField(path, field)
-            if old ~= nil then
-                local name, value = L.VISIBILITY, old == "hide" and L.HIDDEN or L.ALWAYS_SHOWN
-                if field == "alpha" then
-                    name, value = L.OPACITY, ("%d%%"):format(math.floor(old * 100 + 0.5))
+        if obj and not IsSystem(obj) then
+            if Settings.DropPath(path) then EditModePlus.Print(L.NOT_A_SYSTEM_DROPPED:format(path)) end
+        elseif obj then
+            for field in pairs(EditModeWatcher.OwnSettings(obj)) do
+                local old = Settings.DropField(path, field)
+                if old ~= nil then
+                    local name, value = L.VISIBILITY, old == "hide" and L.HIDDEN or L.ALWAYS_SHOWN
+                    if field == "alpha" then
+                        name, value = L.OPACITY, ("%d%%"):format(math.floor(old * 100 + 0.5))
+                    end
+                    EditModePlus.Print(L.OWN_SETTING_DROPPED:format(name, path, value))
                 end
-                EditModePlus.Print(L.OWN_SETTING_DROPPED:format(name, path, value))
             end
         end
     end
 end
+Events.Listen("SettingsApplied", function() TidySettings() end)
 
 local function SyncProfile()
-    DropRepeatedSettings()
+    TidySettings()
     local key = KeyForInfo(ActiveLayoutInfo())
     if key and key ~= Settings.GetProfileKey() then
         Settings.SetProfile(key)
@@ -194,7 +206,6 @@ StaticPopupDialogs["EDITMODEPLUS_UNSAVED_CHANGES"] = {
 
 local function OnEnter()
     if Settings.SetEditMode(true) then Frames.ApplyAll() end
-    Events.Send("EditModeEntered")
     SyncButtons()
 end
 

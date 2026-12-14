@@ -53,22 +53,23 @@ follow.
 ## Layers
 
 ```
- Features      Edit Mode panel     Overview     Raid groups
-                     |                |              |
- Shared              +-- Frame settings (the block) -+
+ Features      Edit Mode panel          Raid groups
+                     |                       |
+ Shared              +-- Frame settings (the block)
                               |
  Foundation    Core (with the events bus)        UI kit
 ```
 
-- **Features** are what a player sees and does: the panel docked in Edit
-  Mode (with the toolbar above the Edit Mode window), the overview window
-  (`/emp`), and raid group wrapping.
-- **Frame settings** is the block of settings for one frame or texture,
-  used by both windows. Features add their own rows to it (Raid groups adds
+- **Features** are what a player sees and does: the panel docked under
+  Edit Mode's settings dialog, and raid group wrapping. Since 2026-12-12
+  that's all: no slash command, no overview window, no bar above Edit Mode,
+  no picker (`decisions.md`).
+- **Frame settings** is the block of settings for one Edit Mode system,
+  shown in the panel. Features add their own rows to it (Raid groups adds
   Wrap groups) through its extension point, so it never calls up.
 - **Foundation**: Core (saved settings, applying them to frames, paths,
   the events bus, watching Edit Mode) and the UI kit (the Edit Mode styled
-  widgets, the picker).
+  widgets).
 
 ## The rules
 
@@ -76,12 +77,11 @@ follow.
    lower layer. Nothing calls up.
 2. **Across only through an API, never in a circle.** One feature may call
    another feature's public API. Feature-to-feature calls must not form a
-   loop. Allowed today:
-   - Edit Mode panel → Overview (the bar's All changes button opens it)
+   loop. Allowed today: none.
 
    A new one needs a line here, and must not close a loop.
 3. **News goes up as events.** When a lower layer needs to tell others
-   something (the settings changed, Edit Mode opened, the layout switched),
+   something (the settings changed, Edit Mode closed, the layout switched),
    it sends an event on the bus. The sender doesn't know or care who
    listens.
 4. **Each module owns its saved data.** Only the owning module reads or
@@ -92,8 +92,8 @@ follow.
    the addon's own table, which is private: each file gets it from the
    addon's namespace (`local EditModePlus = ns.EditModePlus`), and there's
    no global `EditModePlus`. The addon's only globals are what the game
-   needs by name: the saved variables, the slash command, the addon
-   compartment function, the popup and named frames (a test checks).
+   needs by name: the saved variables, the popup and named frames (a test
+   checks).
 6. **Tests belong to the module they test.** A module's tests may use any
    of its functions. Helpers that exist only for tests go under
    `Module._test`, which the addon itself never uses. Tests touch saved data
@@ -110,11 +110,10 @@ follow.
 
 | Module | Folder and files | Owns saved data | Listens to |
 |---|---|---|---|
-| **Core** | `Core/`: Core, Events, Paths, Settings, Frames, EditModeWatcher | `profiles`, `debug`, `version` (all in Settings) | its own: Frames applies `SettingsChanged`; the watcher enables Save on `SettingsChanged`, `SettingsApplied` |
-| **UI kit** | `UI/`: Widgets, Picker | none | none |
+| **Core** | `Core/`: Core, Events, Paths, Settings, Frames, EditModeWatcher | `profiles`, `version` (both in Settings) | its own: Frames applies `SettingsChanged`; the watcher enables Save on `SettingsChanged`, `SettingsApplied`, and tidies the settings on `SettingsApplied` |
+| **UI kit** | `UI/`: Widgets | none | none |
 | **Frame settings** | `FrameSettings/`: FrameSettings | none | none |
-| **Edit Mode panel** | `EditModePanel/`: EditModePanel | none | `EditModeEntered`, `EditModeExited`, `SettingsChanged`, `SettingsApplied` |
-| **Overview** | `Overview/`: Overview | none | `SettingsChanged`, `SettingsApplied` |
+| **Edit Mode panel** | `EditModePanel/`: EditModePanel | none | `EditModeExited`, `SettingsChanged`, `SettingsApplied` |
 | **Raid groups** | `RaidGroups/`: RaidGroups | none (its `groupsPerLine` is a field of Settings' entries, added with `Settings.AddField`) | `SettingsChanged`, `SettingsApplied` |
 
 ## Public APIs
@@ -126,10 +125,9 @@ when another module needs it, after checking it belongs in the API (a
 question about the module's data, or an action on it) rather than reaching
 into how the module works.
 
-- **Core**: `EditModePlus.GHOST_ALPHA`, `EditModePlus.L`, `EditModePlus.LAYERS`, `EditModePlus.MAX_LEVEL`, `EditModePlus.MAX_SUBLEVEL`, `EditModePlus.MIN_LEVEL`, `EditModePlus.MIN_SUBLEVEL`, `EditModePlus.Print`, `EditModePlus.Readable`, `EditModePlus.SafeCall`, `EditModePlus.STRATA`, `EditModePlus.VERSION`, `EditModeWatcher.LayoutName`, `EditModeWatcher.OwnSettings`, `Events.Listen`, `Events.Send`, `Events.Unlisten`, `Frames.Describe`, `Frames.GetStatus`, `Paths.GetParentOf`, `Paths.GetPath`, `Paths.Resolve`, `Settings.AddField`, `Settings.Clear`, `Settings.ClearAll`, `Settings.GetEntry`, `Settings.GetSortedPaths`, `Settings.HasUnsavedChanges`, `Settings.IsEditMode`, `Settings.Set`, `Settings.ToggleDebug`
-- **UI kit**: `Picker.ClearHighlight`, `Picker.Flash`, `Picker.Highlight`, `Picker.RefreshHighlight`, `Picker.Start`, `Picker.Stop`, `Widgets.Border`, `Widgets.Button`, `Widgets.Clamp`, `Widgets.Dropdown`, `Widgets.Label`, `Widgets.ROW_HEIGHT`, `Widgets.Row`, `Widgets.Slider`, `Widgets.Solid`
-- **Frame settings**: `FrameSettings.AddRow`, `FrameSettings.Create`, `FrameSettings.Summary`, `FrameSettings.WIDTH`
-- **Overview**: `Overview.Toggle`
+- **Core**: `EditModePlus.GHOST_ALPHA`, `EditModePlus.L`, `EditModePlus.MAX_LEVEL`, `EditModePlus.MIN_LEVEL`, `EditModePlus.Print`, `EditModePlus.Readable`, `EditModePlus.SafeCall`, `EditModePlus.STRATA`, `EditModePlus.VERSION`, `EditModeWatcher.OwnSettings`, `Events.Listen`, `Events.Send`, `Events.Unlisten`, `Frames.Describe`, `Frames.GetStatus`, `Paths.GetPath`, `Paths.Resolve`, `Settings.AddField`, `Settings.Clear`, `Settings.GetEntry`, `Settings.HasUnsavedChanges`, `Settings.IsEditMode`, `Settings.Set`
+- **UI kit**: `Widgets.Border`, `Widgets.Button`, `Widgets.Clamp`, `Widgets.Dropdown`, `Widgets.Label`, `Widgets.ROW_HEIGHT`, `Widgets.Row`, `Widgets.Slider`, `Widgets.Solid`
+- **Frame settings**: `FrameSettings.AddRow`, `FrameSettings.Create`, `FrameSettings.WIDTH`
 - **Edit Mode panel**: none
 - **Raid groups**: none
 
@@ -149,7 +147,6 @@ plain values (paths, layout keys), never a module's internal tables.
 |---|---|---|---|
 | `SettingsChanged` | Core | a path, or none | the settings in effect changed: one object's, or all of them (another layout, Save, Revert, a layout renamed) |
 | `SettingsApplied` | Core; Raid groups | none | the same settings were applied again (Edit Mode opened or closed, a loading screen, another addon loaded, combat ended): what's applied, waiting for combat or not loaded may have changed |
-| `EditModeEntered` | Core (Edit Mode watcher) | none | Edit Mode opened (after settings started staging) |
 | `EditModeExited` | Core (Edit Mode watcher) | none | Edit Mode closed (before staged settings are kept or dropped) |
 
 Add an event here when you add one; a listener for an event that isn't in
@@ -175,7 +172,11 @@ read these again. The stub in `tests/wowstub.lua` follows them.
     display; with `Transparency`: the damage meter, encounter events; with
     `VisibleSetting` or `Visibility`: action bars, buffs and debuffs, the
     swing timer, cooldown viewers, the personal resource display, the
-    damage meter, encounter events.
+    damage meter, encounter events; with `Hidden`: the action bar's end
+    caps (the gryphons, `MainActionBarEndCap`; read at 1.60.1.71427).
+  - `EditModeSystemTemplates.lua`: every frame Edit Mode can select carries
+    `system` (a value of `Enum.EditModeSystem`), set by its template. The
+    addon's settings are only for those frames.
   - `EditModeManager.lua`, `EditModeManagerFrameMixin`:
     `IsEditModeActive`, `GetActiveLayoutInfo` (`layoutType`, `layoutName`),
     `UpdateLayoutInfo` (the active layout may have changed),
@@ -368,7 +369,8 @@ Defaults chosen while planning, recorded so they can be changed on purpose:
   game), so the game's events reach the modules in the same order. The
   Edit Mode watcher loads last, where its code was.
 - **Picker is part of the UI kit**, not a feature: both windows use it, and
-  it knows nothing of settings.
+  it knows nothing of settings. (The picker and the overview were removed
+  on 2026-12-12.)
 - **Raid groups' setting lives in Settings' entries** (`groupsPerLine`),
   like every other setting, so it follows layouts, Save and Revert with no
   code of its own. Raid groups registers the field with Settings rather

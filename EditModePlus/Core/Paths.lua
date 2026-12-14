@@ -40,7 +40,7 @@ function Paths.Resolve(path)
     return nil
 end
 
-function Paths.GetParentOf(obj)
+local function GetParentOf(obj)
     return SafeCall(obj, "GetParent")
 end
 
@@ -81,7 +81,7 @@ function Paths.GetPath(obj)
             if Paths.Resolve(path) == obj then return path end
             return nil
         end
-        local parent = Paths.GetParentOf(cur)
+        local parent = GetParentOf(cur)
         local key = parent and FindKey(parent, cur)
         if not key then return nil end
         table.insert(parts, 1, key)
